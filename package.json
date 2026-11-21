@@ -1,30 +1,21 @@
 {
-  "name": "dsh-plugin",
+  "name": "dsh-plugins",
   "version": "0.1.0",
   "private": true,
-  "description": "A DeepSeek Harness plugin.",
+  "description": "Monorepo for DeepSeek Harness plugins.",
   "type": "module",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    }
-  },
-  "files": [
-    "dist",
-    "README.md"
+  "workspaces": [
+    "packages/*"
   ],
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "dev": "tsc -p tsconfig.json --watch",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node dist/index.test.js",
-    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "clean": "node scripts/clean.mjs",
+    "new-plugin": "node scripts/new-plugin.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.7.5",

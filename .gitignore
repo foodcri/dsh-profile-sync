@@ -5,6 +5,9 @@ node_modules/
 dist/
 *.tsbuildinfo
 
+# local npm cache (used to bypass host cache permission issues)
+.npm-cache/
+
 # logs
 *.log
 npm-debug.log*

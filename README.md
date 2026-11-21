@@ -1,36 +1,39 @@
-# dsh-plugin
+# dsh-plugins
 
-DeepSeek Harness plugin workspace.
+Monorepo for DeepSeek Harness plugins.
 
-## Requirements
-
-- Node.js 20 or newer
-- npm
-
-## Getting started
+## Quick start
 
 ```bash
-npm install        # install dev dependencies
-npm run typecheck  # type-check only
-npm run build      # compile src/ -> dist/
-npm test           # run the test suite (node:test)
+npm install          # install workspace dependencies
+npm run build        # build every package
+npm test             # test every package
 ```
 
 ## Layout
 
 ```
-src/
-  index.ts         plugin entry: activate / deactivate
-  index.test.ts    unit tests
-dist/              build output (git-ignored)
+packages/
+  plugin-core/       shared types + helpers (@dsh-plugins/core)
+  example-plugin/    reference plugin implementation
+scripts/
+  new-plugin.mjs     scaffold a new plugin package
+  clean.mjs          remove all build output
 ```
 
-## Writing the plugin
+## Adding a plugin
 
-1. Edit `src/index.ts`.
-2. Add tests next to the code as `*.test.ts`.
-3. Run `npm run build` and `npm test` before committing.
+```bash
+npm run new-plugin -- <plugin-name>
+```
 
-## Status
+This creates `packages/<plugin-name>` from the standard template, wires it
+into the workspace, and builds it once to verify.
 
-Scaffold only - the plugin logic is still a stub.
+## Conventions
+
+- Every package is private until you decide to publish.
+- Package name: `@dsh-plugins/<plugin-name>`.
+- Entry point: `src/index.ts`, exporting a `plugin` object with
+  `activate()` / `deactivate()`.
+- Tests live next to the code as `*.test.ts`.
