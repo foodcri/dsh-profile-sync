@@ -1,0 +1,35 @@
+{
+  "name": "dsh-profile-sync",
+  "version": "0.4.0",
+  "private": true,
+  "description": "把 DSH profile 的插件清单、配置和 provider 设置同步到另一台电脑，提供三种方式：导出/导入配置文件（不用服务器）、自建同步服务（局域网或常开电脑）、托管服务（Cloudflare/VPS + 域名）。冲突文件会列在插件页并可直接看差异，装不上的插件会生成可复制的安装提示词。",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
+    }
+  }
+}

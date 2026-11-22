@@ -1,5 +1,9 @@
 # dsh-plugins
 
+> **当前主要插件：[dsh-profile-sync](dsh-profile-sync/README.md)** — 在两台电脑之间同步 DeepSeek Harness 的 profile 配置（插件清单、`cordis.patch.yml`、provider 设置）。提供三种方式：① 导出/导入配置文件（不用服务器）② 自建同步服务（局域网 / 常开电脑）③ 托管服务（Cloudflare Workers / VPS + 域名）。
+>
+> 使用说明见 [dsh-profile-sync/使用指南.md](dsh-profile-sync/使用指南.md)。下面的 monorepo 脚手架说明保留作参考。
+
 Monorepo for DeepSeek Harness plugins.
 
 ## Quick start

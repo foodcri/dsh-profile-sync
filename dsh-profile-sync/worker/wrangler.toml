@@ -1,0 +1,21 @@
+// Cloudflare Worker deployment for the DSH profile sync service.
+//
+//   npm install -g wrangler        (or use npx wrangler)
+//   wrangler login
+//   wrangler kv namespace create DSH_PROFILE_SYNC
+//   # paste the returned id into the kv_namespaces entry below
+//   wrangler deploy
+//
+// The deployed URL (https://<name>.<account>.workers.dev) is what the plugin's
+// "服务地址" field expects. No secrets live here: the namespace of every
+// snapshot is derived from the caller's bearer key, so the Worker never needs a
+// configured secret.
+
+name = "dsh-profile-sync"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "SYNC"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"

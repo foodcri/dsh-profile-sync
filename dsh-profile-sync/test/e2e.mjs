@@ -1,0 +1,409 @@
+#!/usr/bin/env node
+/**
+ * End-to-end check for dsh-profile-sync without installing it into DSH.
+ *
+ * Runs the real Worker handler behind the local dev server, loads the real
+ * host module with a fake Cordis context, and drives machine A -> machine B
+ * through push / pull / apply, including the confirmation and conflict paths.
+ *
+ *   node test/e2e.mjs
+ */
+
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { startLocalServer } from '../worker/src/local-server.js'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const work = join(root, '.test-work')
+
+const checks = []
+function check(name, condition, detail) {
+  checks.push({ name, ok: Boolean(condition), detail })
+  if (!condition) console.error(`  ✗ ${name}${detail === undefined ? '' : ` — ${detail}`}`)
+  else console.log(`  ✓ ${name}`)
+}
+
+async function writeProfile(dir, { patch, extraBundle = false, linkBundle = false, failBundle = false, version = '1.0.0' }) {
+  await mkdir(dir, { recursive: true })
+  const dependencies = { 'dsh-example': '1.0.0', ...(extraBundle ? { 'dsh-extra': '2.0.0' } : {}) }
+  const bundles = ['@deepseek-ai/dsh-base', 'dsh-example', ...(extraBundle ? ['dsh-extra'] : [])]
+  if (linkBundle) {
+    dependencies['my-local-plugin'] = 'link:D:/src/my-local-plugin'
+    bundles.push('my-local-plugin')
+  }
+  if (failBundle) {
+    dependencies['dsh-fail-me'] = '9.9.9'
+    bundles.push('dsh-fail-me')
+  }
+  const pkg = {
+    name: 'dsh-profile-desktop',
+    private: true,
+    version,
+    dependencies,
+    dsh: { profile: { bundles } },
+  }
+  await writeFile(join(dir, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`, 'utf8')
+  await writeFile(join(dir, 'cordis.patch.yml'), patch, 'utf8')
+  await writeFile(join(dir, 'pnpm-workspace.yaml'), 'packages:\n  - "."\n', 'utf8')
+}
+
+// ── fake Cordis context ─────────────────────────────────────────────────────
+
+function makeContext() {
+  const credentials = new Map()
+  const installed = []
+  const failInstall = new Set()
+  const routes = {}
+  const tools = {}
+  const toolsService = {
+    register(definition) {
+      tools[definition.name] = definition
+      return () => {}
+    },
+  }
+  const ctx = {
+    logger: { info() {}, warn() {}, error() {} },
+    // Cordis exposes a declared `inject` service directly on the context.
+    tools: toolsService,
+    effect(fn) {
+      const dispose = fn()
+      return typeof dispose === 'function' ? dispose : () => {}
+    },
+    get(name) {
+      if (name === 'credentials') {
+        return {
+          async readRecord(key) {
+            return credentials.get(key)
+          },
+          async modifyRecord(key, mutate) {
+            const next = await mutate(credentials.get(key))
+            if (next !== undefined) credentials.set(key, next)
+            return next
+          },
+        }
+      }
+      if (name === 'deepseekAccount') {
+        return {
+          async getState() {
+            return { signedIn: true, profile: { name: 'Tester' } }
+          },
+          async getPlatformSession() {
+            return { userId: 'acct-e2e' }
+          },
+        }
+      }
+      if (name === 'pluginManager') {
+        return {
+          async installBundle(spec) {
+            const packageName = spec.includes('@', 1) ? spec.slice(0, spec.lastIndexOf('@')) : spec
+            if (failInstall.has(packageName)) throw new Error(`registry refused ${spec}`)
+            installed.push(spec)
+            return { application: 'applied' }
+          },
+        }
+      }
+      if (name === 'webServer') {
+        return {
+          register(route) {
+            routes[route.path] = route.handler
+            return () => {}
+          },
+        }
+      }
+      if (name === 'connection') {
+        return { requestRejection: () => undefined }
+      }
+      if (name === 'tools') {
+        return toolsService
+      }
+      return undefined
+    },
+  }
+  return { ctx, credentials, installed, failInstall, routes, tools }
+}
+
+function makeReq(method, url, body) {
+  return {
+    method,
+    url,
+    headers: {},
+    async *[Symbol.asyncIterator]() {
+      if (body !== undefined) yield Buffer.from(JSON.stringify(body), 'utf8')
+    },
+  }
+}
+
+function makeRes() {
+  return {
+    status: 0,
+    headers: {},
+    body: '',
+    writeHead(status, headers) {
+      this.status = status
+      this.headers = headers ?? {}
+    },
+    end(text) {
+      this.body = typeof text === 'string' ? text : String(text ?? '')
+    },
+  }
+}
+
+async function callRoute(routes, action, body, method = 'POST') {
+  const handler = routes['/profile-sync/api']
+  const req = makeReq(action === 'status' ? 'GET' : method, `/profile-sync/api/${action}`, body)
+  const res = makeRes()
+  await handler(req, res)
+  const payload = JSON.parse(res.body === '' ? '{}' : res.body)
+  return { status: res.status, payload }
+}
+
+// ── run ─────────────────────────────────────────────────────────────────────
+
+await rm(work, { recursive: true, force: true })
+await mkdir(work, { recursive: true })
+
+const server = await startLocalServer({ port: 0, dataDir: join(work, 'kv') })
+const serverUrl = server.url
+
+try {
+  const machine = makeContext()
+  const { routes } = machine
+  const plugin = await import(pathToFileURL(join(root, 'index.js')).href)
+  await plugin.apply(machine.ctx)
+  check('工具已注册到 tools 服务', typeof machine.tools.profile_sync?.execute === 'function')
+
+  // Machine A
+  const homeA = join(work, 'home-a')
+  const profileA = join(homeA, 'profiles', 'desktop')
+  await writeProfile(profileA, { patch: 'A: 1\n' })
+  process.env.DSH_HOME = homeA
+  process.env.DSH_PROFILE = 'desktop'
+  process.env.DSH_PROFILE_DIR = profileA
+
+  const before = await callRoute(routes, 'status')
+  check('未配置时 status 返回 configured=false', before.payload.ok === true && before.payload.data.configured === false, JSON.stringify(before.payload).slice(0, 200))
+
+  const saved = await callRoute(routes, 'settings', { serverUrl })
+  check('保存服务地址', saved.payload.ok === true && saved.payload.data.serverUrl === serverUrl)
+
+  const key = await callRoute(routes, 'keygen', {})
+  check('生成同步密钥', saved.payload.ok === true && typeof key.payload.data.key === 'string' && key.payload.data.key.length > 20)
+
+  const tested = await callRoute(routes, 'test', {})
+  check('测试连接', tested.payload.ok === true && tested.payload.data.service === 'dsh-profile-sync', JSON.stringify(tested.payload).slice(0, 200))
+
+  const pushed = await callRoute(routes, 'push', {})
+  check('机器 A 推送成功', pushed.payload.ok === true && pushed.payload.data.revision === 1, JSON.stringify(pushed.payload).slice(0, 300))
+
+  const statusA = await callRoute(routes, 'status')
+  check('机器 A 状态为已同步', statusA.payload.data.state === 'in-sync', statusA.payload.data.state)
+
+  // Machine B: same account + key, different local profile
+  const homeB = join(work, 'home-b')
+  const profileB = join(homeB, 'profiles', 'desktop')
+  await writeProfile(profileB, { patch: 'B: 1\n', extraBundle: true })
+  process.env.DSH_HOME = homeB
+  process.env.DSH_PROFILE_DIR = profileB
+
+  // The key lives in the credential store, which the fake context keeps in
+  // memory across "machines"; re-saving it here is what a real second machine
+  // does once by hand.
+  await callRoute(routes, 'settings', { serverUrl, syncKey: key.payload.data.key })
+
+  const statusB = await callRoute(routes, 'status')
+  check('机器 B 从未同步', statusB.payload.data.state === 'never-synced', statusB.payload.data.state)
+  check('机器 B 预览显示本地 B 与远端不同', statusB.payload.data.remote?.revision === 1, JSON.stringify(statusB.payload.data.remote).slice(0, 200))
+
+  const refused = await callRoute(routes, 'pull', { apply: true })
+  check('未确认时拒绝覆盖', refused.payload.ok === false && refused.payload.error.code === 'confirmation-required', JSON.stringify(refused.payload).slice(0, 200))
+
+  const applied = await callRoute(routes, 'pull', { apply: true, force: true })
+  check('确认后应用远端', applied.payload.ok === true, JSON.stringify(applied.payload).slice(0, 300))
+
+  const bPkg = JSON.parse(await readFile(join(profileB, 'package.json'), 'utf8'))
+  check('机器 B 的插件清单已变成 A 的', !('dsh-extra' in bPkg.dependencies) && bPkg.dependencies['dsh-example'] === '1.0.0', JSON.stringify(bPkg.dependencies))
+  const bPatch = await readFile(join(profileB, 'cordis.patch.yml'), 'utf8')
+  check('机器 B 的补丁层已变成 A 的', bPatch === 'A: 1\n', JSON.stringify(bPatch))
+  check('应用后机器 B 状态为已同步', (await callRoute(routes, 'status')).payload.data.state === 'in-sync')
+  check('备份已写入', Boolean(applied.payload.data.backupPath))
+
+  // Divergence: change both sides
+  await writeProfile(profileA, { patch: 'A: 2\n' })
+  process.env.DSH_HOME = homeA
+  process.env.DSH_PROFILE_DIR = profileA
+  await callRoute(routes, 'push', {})
+  await writeProfile(profileB, { patch: 'B: 2\n' })
+  process.env.DSH_HOME = homeB
+  process.env.DSH_PROFILE_DIR = profileB
+
+  const diverged = await callRoute(routes, 'status')
+  check('两端都改过时状态为 diverged', diverged.payload.data.state === 'diverged', diverged.payload.data.state)
+
+  const refusedDiverged = await callRoute(routes, 'pull', { apply: true })
+  check('diverged 时拒绝直接覆盖', refusedDiverged.payload.ok === false && refusedDiverged.payload.error.code === 'confirmation-required')
+
+  // Conflict listing: per-file attribution + an expandable diff
+  const divergedPreview = await callRoute(routes, 'pull', {})
+  const previewRows = divergedPreview.payload.data.files ?? []
+  const patchRow = previewRows.find((row) => row.name === 'cordis.patch.yml')
+  const pkgRow = previewRows.find((row) => row.name === 'package.json')
+  check('冲突文件被标为「两边都改」', patchRow?.status === 'both', JSON.stringify(patchRow))
+  check('未变的文件标为 same', pkgRow?.status === 'same', JSON.stringify(pkgRow))
+  const patchDiff = divergedPreview.payload.data.diffs?.['cordis.patch.yml']
+  check(
+    '冲突文件带可展开的差异文本',
+    typeof patchDiff?.text === 'string' && patchDiff.text.includes('@@') && patchDiff.text.includes('-B: 2') && patchDiff.text.includes('+A: 2'),
+    JSON.stringify(patchDiff).slice(0, 200),
+  )
+  check('差异统计了增删行', patchDiff?.added === 1 && patchDiff?.removed === 1, JSON.stringify(patchDiff && { added: patchDiff.added, removed: patchDiff.removed }))
+
+  // Tool path: same operation through the agent tool
+  const toolStatus = await machine.tools.profile_sync.execute({ action: 'status' }, {})
+  check('工具 status 与 HTTP 状态一致', toolStatus.state === 'diverged', toolStatus.state)
+  const toolApply = await machine.tools.profile_sync.execute({ action: 'apply', force: true }, {})
+  check('工具 apply 成功', toolApply.ok === true && toolApply.revision === 2, JSON.stringify(toolApply).slice(0, 200))
+
+  // Missing-plugin install path
+  await writeProfile(profileA, { patch: 'A: 3\n', extraBundle: true })
+  process.env.DSH_HOME = homeA
+  process.env.DSH_PROFILE_DIR = profileA
+  await callRoute(routes, 'push', {})
+  process.env.DSH_HOME = homeB
+  process.env.DSH_PROFILE_DIR = profileB
+  machine.installed.length = 0
+  const withInstall = await callRoute(routes, 'pull', { apply: true, force: true })
+  check('缺少的插件被安装', withInstall.payload.ok === true && withInstall.payload.data.installed.length > 0, JSON.stringify(withInstall.payload.data?.installed))
+  check('安装后提示需要重启', withInstall.payload.data.restartRequired === true)
+
+  // Manual-install prompt: one registry package that fails, one link: package
+  // that can never travel.
+  await writeProfile(profileA, { patch: 'A: 4\n', extraBundle: true, linkBundle: true, failBundle: true })
+  process.env.DSH_HOME = homeA
+  process.env.DSH_PROFILE_DIR = profileA
+  await callRoute(routes, 'push', {})
+  process.env.DSH_HOME = homeB
+  process.env.DSH_PROFILE_DIR = profileB
+
+  const missingPreview = await callRoute(routes, 'pull', {})
+  const missing = missingPreview.payload.data.missing ?? []
+  check(
+    '预览列出缺少的插件',
+    missing.some((entry) => entry.name === 'my-local-plugin') && missing.some((entry) => entry.name === 'dsh-fail-me'),
+    JSON.stringify(missing),
+  )
+  const localEntry = missing.find((entry) => entry.name === 'my-local-plugin')
+  check('本地目录插件标为不可自动安装', localEntry?.localInstall === true && localEntry?.installable === false, JSON.stringify(localEntry))
+  check(
+    '预览直接给出安装提示词',
+    typeof missingPreview.payload.data.manualPrompt === 'string' && missingPreview.payload.data.manualPrompt.includes('my-local-plugin'),
+    String(missingPreview.payload.data.manualPrompt).slice(0, 120),
+  )
+
+  machine.failInstall.add('dsh-fail-me')
+  const manualApply = await callRoute(routes, 'pull', { apply: true, force: true })
+  const failures = manualApply.payload.data.failed ?? []
+  check('自动安装失败被记录', failures.some((entry) => entry.name === 'dsh-fail-me'), JSON.stringify(failures).slice(0, 240))
+  check('本地目录插件进入失败列表', failures.some((entry) => entry.name === 'my-local-plugin' && entry.localInstall === true), JSON.stringify(failures).slice(0, 240))
+  const prompt = manualApply.payload.data.manualPrompt
+  check(
+    '应用后生成可复制的安装提示词',
+    typeof prompt === 'string' &&
+      prompt.includes('dsh-fail-me') &&
+      prompt.includes('my-local-plugin') &&
+      prompt.includes('plugin_manager') &&
+      prompt.includes('原因：'),
+    String(prompt).slice(0, 240),
+  )
+
+  // Export / import: sharing config with no server at all
+  const exported = await callRoute(routes, 'export')
+  check(
+    '导出返回文件名和自描述内容',
+    exported.payload.ok === true &&
+      /^dsh-profile-.+\.json$/.test(exported.payload.data.filename) &&
+      exported.payload.data.content.includes('"dsh-profile-sync"'),
+    JSON.stringify(exported.payload).slice(0, 160),
+  )
+  const envelope = JSON.parse(exported.payload.data.content)
+  check(
+    '导出文件含 3 个配置文件',
+    Object.keys(envelope.snapshot.files).length === 3,
+    Object.keys(envelope.snapshot.files).join(', '),
+  )
+
+  const pluginsOnly = await callRoute(routes, 'export', { includePatch: false })
+  const pluginsOnlyFiles = Object.keys(JSON.parse(pluginsOnly.payload.data.content).snapshot.files)
+  check(
+    '可以只导出插件清单（不含 provider 设置）',
+    pluginsOnlyFiles.length === 2 && !pluginsOnlyFiles.includes('cordis.patch.yml'),
+    pluginsOnlyFiles.join(', '),
+  )
+
+  const homeC = join(work, 'home-c')
+  const profileC = join(homeC, 'profiles', 'desktop')
+  await writeProfile(profileC, { patch: 'C: 1\n' })
+  process.env.DSH_HOME = homeC
+  process.env.DSH_PROFILE_DIR = profileC
+
+  const importPreview = await callRoute(routes, 'import', {
+    content: exported.payload.data.content,
+    fileName: 'friend.json',
+  })
+  check(
+    '导入预览列出差异',
+    importPreview.payload.ok === true && importPreview.payload.data.files.some((row) => row.status !== 'same'),
+    JSON.stringify(importPreview.payload).slice(0, 200),
+  )
+  check('导入默认需要确认', importPreview.payload.data.requiresForce === true)
+
+  const badImport = await callRoute(routes, 'import', { content: 'not json' })
+  check('非法文件被拒绝', badImport.payload.ok === false && badImport.payload.error.code === 'bad-file')
+
+  const sneaky = { snapshot: JSON.parse(exported.payload.data.content).snapshot }
+  sneaky.snapshot.files['evil.txt'] = { sha256: 'x', size: 1, content: 'boom' }
+  const sneakyPreview = await callRoute(routes, 'import', { content: JSON.stringify(sneaky) })
+  check(
+    '快照里的未知文件被忽略',
+    sneakyPreview.payload.ok === true && sneakyPreview.payload.data.file.ignored.includes('evil.txt'),
+    JSON.stringify(sneakyPreview.payload).slice(0, 200),
+  )
+
+  const imported = await callRoute(routes, 'import', {
+    content: exported.payload.data.content,
+    fileName: 'friend.json',
+    apply: true,
+    force: true,
+  })
+  check('导入成功并留下备份', imported.payload.ok === true && Boolean(imported.payload.data.backupPath), JSON.stringify(imported.payload).slice(0, 240))
+  const cPatch = await readFile(join(profileC, 'cordis.patch.yml'), 'utf8')
+  check('导入后补丁层与来源一致', cPatch === 'A: 4\n', JSON.stringify(cPatch))
+  const evilWritten = await stat(join(profileC, 'evil.txt')).then(() => true).catch(() => false)
+  check('未知文件没有被写入 profile', evilWritten === false)
+
+  const sameAgain = await callRoute(routes, 'import', { content: exported.payload.data.content })
+  check('本地已一致时不需要强制确认', sameAgain.payload.data.requiresForce === false)
+
+  // Mode selection: three ways, remembered server-side
+  process.env.DSH_HOME = homeA
+  process.env.DSH_PROFILE_DIR = profileA
+  const lanMode = await callRoute(routes, 'settings', { serverUrl: 'http://192.168.1.20:8787' })
+  check('内网地址自动归为「自建服务」', lanMode.payload.data.status.mode === 'lan', lanMode.payload.data.status.mode)
+  const managedMode = await callRoute(routes, 'settings', { serverUrl: 'https://sync.example.com' })
+  check('公网域名自动归为「托管服务」', managedMode.payload.data.status.mode === 'managed', managedMode.payload.data.status.mode)
+  const fileMode = await callRoute(routes, 'settings', { mode: 'file' })
+  check(
+    '手动选择会保存（文件方式）',
+    fileMode.payload.data.status.mode === 'file' && fileMode.payload.data.status.modeStored === 'file',
+    JSON.stringify(fileMode.payload.data.status).slice(0, 120),
+  )
+  const lanAgain = await callRoute(routes, 'settings', { mode: 'lan' })
+  check('模式可以切回去', lanAgain.payload.data.status.mode === 'lan')
+} finally {
+  await server.close()
+  await rm(work, { recursive: true, force: true })
+}
+
+const failed = checks.filter((entry) => !entry.ok)
+console.log(`\n${checks.length - failed.length}/${checks.length} 项通过`)
+if (failed.length > 0) process.exitCode = 1

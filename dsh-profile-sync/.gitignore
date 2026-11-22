@@ -1,0 +1,4 @@
+.dev-data/
+worker/worker-data/
+.test-work/
+node_modules/

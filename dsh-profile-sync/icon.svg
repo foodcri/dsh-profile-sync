@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Profile sync">
+  <rect x="3.5" y="5.5" width="13" height="10" rx="2.5" fill="none" stroke="#2f7fe0" stroke-width="2"/>
+  <rect x="19.5" y="20.5" width="13" height="10" rx="2.5" fill="none" stroke="#23a06b" stroke-width="2"/>
+  <path d="M21 12.5h5.5M25 9.5l3 3-3 3" fill="none" stroke="#2f7fe0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M15 23.5h-5.5M11 20.5l-3 3 3 3" fill="none" stroke="#23a06b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="18" cy="18" r="2.2" fill="#8a94a6"/>
+</svg>

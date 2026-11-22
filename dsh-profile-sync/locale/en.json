@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Profile sync",
+    "description": "Pick one of three ways to sync this profile's config (bundle list, cordis.patch.yml, provider settings): (1) export/import a config file — no server, best for occasional moves or sharing with a friend; (2) a self-hosted sync service on an always-on machine or LAN — two-way sync; (3) a managed deployment on Cloudflare Workers or a VPS with a domain, reachable anytime. Differing or conflicting files are listed with an expandable diff, and plugins that cannot be installed automatically produce a copy-ready install prompt. Sessions, plugin data and API keys are not synced.",
+    "detail": "docs/DETAIL.md"
+  }
+}

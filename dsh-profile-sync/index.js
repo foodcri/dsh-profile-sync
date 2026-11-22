@@ -1,0 +1,934 @@
+/**
+ * dsh-profile-sync — host half.
+ *
+ * Keeps a DSH profile's declarative config (bundle selection, dependencies,
+ * patch layer) in a small self-hosted sync service, keyed by the signed-in
+ * DeepSeek account, so the same setup follows the account to another machine.
+ *
+ * The plugin owns no UI state of its own: every operation is one function that
+ * both the settings panel (through the /profile-sync/api routes) and the agent
+ * tool (profile_sync) call.
+ */
+
+import { randomBytes, randomUUID } from 'node:crypto'
+import { mkdir, readFile, writeFile, appendFile } from 'node:fs/promises'
+import { homedir, hostname } from 'node:os'
+import { dirname, join } from 'node:path'
+
+import {
+  SYNCED_FILES,
+  applySnapshot,
+  backupProfileFiles,
+  buildSnapshot,
+  bundlesOf,
+  classifyFiles,
+  diffAgainst,
+  digestOf,
+  exportEnvelope,
+  hashesOf,
+  hashText,
+  parseSnapshotFile,
+  readProfileFiles,
+  syncStateOf,
+  unifiedDiff,
+} from './lib/core.js'
+
+const PACKAGE = 'dsh-profile-sync'
+const CREDENTIAL_KEY = `${PACKAGE}/sync-key`
+const ROUTE_PREFIX = '/profile-sync/api'
+const REQUEST_TIMEOUT_MS = 20_000
+/** A status read happens on every panel mount, so it gets a shorter budget. */
+const STATUS_PROBE_TIMEOUT_MS = 6_000
+
+/** A typed failure the panel and the tool both surface verbatim. */
+class SyncError extends Error {
+  constructor(code, message, extra = {}) {
+    super(message)
+    this.code = code
+    this.extra = extra
+  }
+}
+
+// ── paths ────────────────────────────────────────────────────────────────────
+
+/** The harness home that holds profiles, credentials and plugin state. */
+function dshHome() {
+  return process.env.DSH_HOME && process.env.DSH_HOME !== '' ? process.env.DSH_HOME : join(homedir(), '.dsh')
+}
+
+/** This plugin's own state directory (settings, backups, last-sync record). */
+function stateDir() {
+  return join(dshHome(), PACKAGE)
+}
+
+/** The active profile name. */
+function profileName() {
+  return process.env.DSH_PROFILE && process.env.DSH_PROFILE !== '' ? process.env.DSH_PROFILE : 'desktop'
+}
+
+/** The directory whose files are synced. */
+function profileDir() {
+  if (process.env.DSH_PROFILE_DIR && process.env.DSH_PROFILE_DIR !== '') return process.env.DSH_PROFILE_DIR
+  return join(dshHome(), 'profiles', profileName())
+}
+
+// ── local state files ────────────────────────────────────────────────────────
+
+async function readJson(path, fallback) {
+  try {
+    return JSON.parse(await readFile(path, 'utf8'))
+  } catch {
+    return fallback
+  }
+}
+
+async function writeJson(path, value) {
+  await mkdir(dirname(path), { recursive: true })
+  await writeFile(path, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
+}
+
+function settingsPath() {
+  return join(stateDir(), 'settings.json')
+}
+
+function statePath() {
+  return join(stateDir(), 'state.json')
+}
+
+/** The three ways this plugin can move a profile; stored as a view preference. */
+const MODES = ['file', 'lan', 'managed']
+
+/** A server address that only this machine or its LAN can reach. */
+function isLocalAddress(rawUrl) {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase()
+    if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '0.0.0.0') return true
+    if (/^10\./.test(host)) return true
+    if (/^192\.168\./.test(host)) return true
+    if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true
+    if (host.endsWith('.local')) return true
+    return false
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The mode to show: the stored preference when it is still meaningful, else a
+ * guess from the current address (no server = file mode, a loopback/private
+ * address = self-hosted, anything else = managed).
+ */
+function resolveMode(settings) {
+  if (MODES.includes(settings.mode)) return settings.mode
+  if (settings.serverUrl === '') return 'file'
+  return isLocalAddress(settings.serverUrl) ? 'lan' : 'managed'
+}
+
+async function readSettings() {
+  const stored = await readJson(settingsPath(), {})
+  const settings = {
+    serverUrl: typeof stored.serverUrl === 'string' ? stored.serverUrl : '',
+    namespaceOverride: typeof stored.namespaceOverride === 'string' ? stored.namespaceOverride : '',
+    deviceName: typeof stored.deviceName === 'string' && stored.deviceName !== '' ? stored.deviceName : hostname(),
+    deviceId: typeof stored.deviceId === 'string' && stored.deviceId !== '' ? stored.deviceId : randomUUID(),
+    mode: typeof stored.mode === 'string' ? stored.mode : '',
+  }
+  if (stored.deviceId !== settings.deviceId) await writeJson(settingsPath(), settings)
+  return settings
+}
+
+async function writeSettings(patch) {
+  const current = await readSettings()
+  const next = { ...current }
+  for (const key of ['serverUrl', 'namespaceOverride', 'deviceName']) {
+    if (typeof patch[key] === 'string') next[key] = patch[key].trim()
+  }
+  if (typeof patch.mode === 'string' && MODES.includes(patch.mode)) next.mode = patch.mode
+  await writeJson(settingsPath(), next)
+  return next
+}
+
+/** The last successful sync, used for drift detection. */
+async function readSyncState() {
+  const stored = await readJson(statePath(), {})
+  const files = stored.files !== null && typeof stored.files === 'object' ? stored.files : undefined
+  return {
+    revision: Number.isInteger(stored.revision) ? stored.revision : undefined,
+    digest: typeof stored.digest === 'string' ? stored.digest : undefined,
+    files: files === undefined ? undefined : { ...files },
+    at: typeof stored.at === 'string' ? stored.at : undefined,
+    direction: typeof stored.direction === 'string' ? stored.direction : undefined,
+  }
+}
+
+async function writeSyncState(value) {
+  await writeJson(statePath(), { ...value, at: new Date().toISOString() })
+}
+
+// ── credentials ──────────────────────────────────────────────────────────────
+
+async function readSyncKey(ctx) {
+  const credentials = ctx.get('credentials')
+  if (credentials === undefined) return ''
+  try {
+    const record = await credentials.readRecord(CREDENTIAL_KEY)
+    const token = record?.payload?.token
+    return typeof token === 'string' ? token : ''
+  } catch {
+    return ''
+  }
+}
+
+async function writeSyncKey(ctx, token) {
+  const credentials = ctx.get('credentials')
+  if (credentials === undefined) throw new SyncError('no-credentials', '当前 profile 没有凭据服务，无法保存同步密钥')
+  await credentials.modifyRecord(CREDENTIAL_KEY, async () =>
+    typeof token === 'string' && token !== '' ? { kind: 'grant', payload: { token } } : undefined,
+  )
+}
+
+// ── account + namespace ──────────────────────────────────────────────────────
+
+/** The signed-in DeepSeek account, when the profile has the account service. */
+async function accountOf(ctx) {
+  const account = ctx.get('deepseekAccount')
+  if (account === undefined) return { available: false, signedIn: false, userId: '', name: '' }
+  let state
+  try {
+    state = await account.getState()
+  } catch {
+    state = undefined
+  }
+  let userId = ''
+  try {
+    const session = await account.getPlatformSession?.()
+    if (typeof session?.userId === 'string') userId = session.userId
+  } catch {
+    userId = ''
+  }
+  const signedIn = state?.signedIn === true || state?.signed_in === true || state?.status === 'signed-in' || userId !== ''
+  return {
+    available: true,
+    signedIn,
+    userId,
+    name: typeof state?.profile?.name === 'string' ? state.profile.name : '',
+  }
+}
+
+/** The namespace id: a hash of the account id and the sync key (never the key). */
+function namespaceFor(accountId, syncKey, override) {
+  if (override !== '') return hashText(`dsh-profile-sync:v1:override:${override}`).slice(0, 40)
+  return hashText(`dsh-profile-sync:v1:${accountId}:${syncKey}`).slice(0, 40)
+}
+
+// ── remote calls ─────────────────────────────────────────────────────────────
+
+async function callRemote({ settings, accountId, syncKey, endpoint, method = 'GET', body, timeoutMs = REQUEST_TIMEOUT_MS }) {
+  if (settings.serverUrl === '') throw new SyncError('not-configured', '还没有填写同步服务地址')
+  if (syncKey === '') throw new SyncError('no-key', '还没有设置同步密钥')
+  const base = settings.serverUrl.replace(/\/+$/, '')
+  const url = new URL(`${base}${endpoint}`)
+  url.searchParams.set('account', accountId === '' ? 'unbound' : accountId)
+  url.searchParams.set('ns', namespaceFor(accountId === '' ? 'unbound' : accountId, syncKey, settings.namespaceOverride))
+  let response
+  try {
+    response = await fetch(url, {
+      method,
+      headers: {
+        authorization: `Bearer ${syncKey}`,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new SyncError('unreachable', `连不上同步服务：${reason}`)
+  }
+  const text = await response.text()
+  let payload
+  try {
+    payload = text === '' ? {} : JSON.parse(text)
+  } catch {
+    throw new SyncError('bad-response', `同步服务返回了非 JSON 内容（HTTP ${response.status}）`)
+  }
+  if (!response.ok || payload?.ok === false) {
+    const code = payload?.error?.code ?? `http-${response.status}`
+    const message = payload?.error?.message ?? `同步服务返回 HTTP ${response.status}`
+    if (code === 'conflict') {
+      throw new SyncError('conflict', '远端快照在你操作期间被别人更新了，请先重新检查状态', {
+        revision: payload?.revision,
+      })
+    }
+    throw new SyncError(code, message)
+  }
+  return payload
+}
+
+// ── shared context resolution ────────────────────────────────────────────────
+
+async function contextOf(ctx) {
+  const settings = await readSettings()
+  const syncKey = await readSyncKey(ctx)
+  const account = await accountOf(ctx)
+  const accountId = account.userId === '' ? 'unbound' : account.userId
+  return { settings, syncKey, account, accountId, namespace: namespaceFor(accountId, syncKey, settings.namespaceOverride) }
+}
+
+async function localSnapshot(context) {
+  return buildSnapshot({
+    profileDir: profileDir(),
+    profile: profileName(),
+    device: { id: context.settings.deviceId, name: context.settings.deviceName, platform: process.platform },
+  })
+}
+
+// ── operations ───────────────────────────────────────────────────────────────
+
+/** Everything both surfaces need, with no writes. */
+async function readStatus(ctx) {
+  const context = await contextOf(ctx)
+  const localFiles = await readProfileFiles(profileDir())
+  const snapshot = await localSnapshot(context)
+  const state = await readSyncState()
+
+  let remote = null
+  let remoteError = null
+  if (context.settings.serverUrl !== '' && context.syncKey !== '') {
+    try {
+      const answer = await callRemote({
+        settings: context.settings,
+        accountId: context.accountId,
+        syncKey: context.syncKey,
+        endpoint: '/v1/status',
+        timeoutMs: STATUS_PROBE_TIMEOUT_MS,
+      })
+      remote = answer.snapshot ?? null
+    } catch (error) {
+      remoteError = { code: error.code ?? 'unknown', message: error.message }
+    }
+  }
+
+  const syncState = syncStateOf({
+    localDigest: snapshot.digest,
+    lastDigest: state.digest,
+    lastRevision: state.revision,
+    remoteRevision: remote?.revision,
+    remoteExists: remote !== null,
+  })
+
+  return {
+    configured: context.settings.serverUrl !== '' && context.syncKey !== '',
+    mode: resolveMode(context.settings),
+    modeStored: context.settings.mode,
+    profile: profileName(),
+    profileDir: profileDir(),
+    account: context.account,
+    namespace: context.namespace,
+    settings: {
+      serverUrl: context.settings.serverUrl,
+      deviceName: context.settings.deviceName,
+      namespaceOverride: context.settings.namespaceOverride,
+      hasKey: context.syncKey !== '',
+    },
+    local: {
+      digest: snapshot.digest,
+      files: Object.fromEntries(SYNCED_FILES.map((name) => [name, filesEntry(localFiles[name])])),
+      bundles: snapshot.bundles.length,
+    },
+    remote: remote === null ? null : remote,
+    remoteError,
+    lastSync: state.revision === undefined ? null : state,
+    state: syncState,
+    requiresForce: syncState === 'never-synced' || syncState === 'diverged',
+  }
+}
+
+function filesEntry(text) {
+  if (text === null || text === undefined) return null
+  return { sha256: hashText(text), size: Buffer.byteLength(text, 'utf8') }
+}
+
+/**
+ * Profile dependencies the remote manifest declares and this machine lacks.
+ * A `link:`/`file:` dependency cannot travel: it names a directory on the
+ * source machine, so it is reported as needing a manual install.
+ */
+function dependencyPlan({ remoteText, localText }) {
+  const remoteDeps = bundlesOf(remoteText).dependencies
+  const localDeps = bundlesOf(localText).dependencies
+  const missing = []
+  for (const [name, spec] of Object.entries(remoteDeps)) {
+    if (name in localDeps) continue
+    const specText = typeof spec === 'string' ? spec : ''
+    const local = /^(link:|file:)/.test(specText)
+    missing.push({ name, spec: specText, localInstall: local, installable: !local })
+  }
+  return missing
+}
+
+/**
+ * A prompt the user can copy into a DSH conversation when some plugins cannot
+ * be installed automatically.
+ */
+function manualInstallPrompt({ profile, entries }) {
+  if (!Array.isArray(entries) || entries.length === 0) return ''
+  const items = entries.map((entry, index) => {
+    const target =
+      entry.localInstall === true ? entry.name : `${entry.name}${entry.spec === '' || entry.spec === undefined ? '' : `@${entry.spec}`}`
+    return `${index + 1}. ${target}${entry.reason === undefined ? '' : `\n   原因：${entry.reason}`}`
+  })
+  return [
+    `在这个 DSH profile（${profile}）里，请帮我安装下面这些插件，装完提醒我重启 DSH。`,
+    '',
+    ...items,
+    '',
+    '做法建议：',
+    '- 能装 registry 版本的，用 plugin_manager 工具（install_bundle，target 就是上面的 name@version）；',
+    '- 标了「本地目录插件」的无法从远端装，先问我把源码目录放到哪，再用 Plugins → Add plugin 指向它；',
+    '- 全部装完后核对 profile 的 package.json 里 dsh.profile.bundles 是否包含这些插件，然后重启 DSH。',
+  ].join('\n')
+}
+
+/** Upload this machine's profile. */
+async function pushProfile(ctx, { force = false } = {}) {
+  const context = await contextOf(ctx)
+  const snapshot = await localSnapshot(context)
+  const state = await readSyncState()
+
+  const remoteStatus = await callRemote({
+    settings: context.settings,
+    accountId: context.accountId,
+    syncKey: context.syncKey,
+    endpoint: '/v1/status',
+  })
+  const remoteRevision = remoteStatus.exists ? remoteStatus.snapshot.revision : 0
+
+  if (!force && remoteStatus.exists) {
+    if (state.revision === undefined) {
+      throw new SyncError(
+        'confirmation-required',
+        '远端已有一份快照，而这台机器从未同步过；推送会用本地配置覆盖它。',
+        { remoteRevision, localDigest: snapshot.digest },
+      )
+    }
+    if (state.revision !== remoteRevision) {
+      throw new SyncError('remote-changed', '远端快照比这台机器上的记录更新，请先拉取或检查状态。', {
+        remoteRevision,
+        lastRevision: state.revision,
+      })
+    }
+  }
+
+  const answer = await callRemote({
+    settings: context.settings,
+    accountId: context.accountId,
+    syncKey: context.syncKey,
+    endpoint: '/v1/snapshot',
+    method: 'PUT',
+    body: { baseRevision: remoteRevision, snapshot },
+  })
+
+  await writeSyncState({
+    revision: answer.revision,
+    digest: snapshot.digest,
+    files: Object.fromEntries(Object.entries(snapshot.files).map(([name, entry]) => [name, entry.sha256])),
+    direction: 'push',
+  })
+  return {
+    ok: true,
+    revision: answer.revision,
+    digest: snapshot.digest,
+    files: Object.keys(snapshot.files),
+    bundles: snapshot.bundles.length,
+  }
+}
+
+/** Fetch the remote snapshot and describe what applying it would change. */
+/**
+ * Everything about the local profile an incoming snapshot would touch: which
+ * files differ, which side moved them, and which plugins are missing.
+ */
+async function previewAgainstLocal(ctx, snapshot) {
+  const localFiles = await readProfileFiles(profileDir())
+  const localDigest = digestOf(localFiles)
+  const state = await readSyncState()
+  const diff = diffAgainst(snapshot, localFiles)
+
+  // Per-file attribution: which side moved each file since the last sync, and
+  // a compact diff for everything applying would rewrite.
+  const rows = classifyFiles({ localFiles, snapshot, lastHashes: state.files })
+  const diffs = {}
+  for (const row of rows) {
+    if (row.status === 'same') continue
+    diffs[row.name] = unifiedDiff(localFiles[row.name] ?? '', snapshot.files?.[row.name]?.content ?? '')
+  }
+
+  const missing = dependencyPlan({
+    remoteText: snapshot.files?.['package.json']?.content,
+    localText: localFiles['package.json'],
+  })
+
+  return {
+    state,
+    localDigest,
+    diff,
+    rows,
+    diffs,
+    missing,
+    manualPrompt: manualInstallPrompt({ profile: profileName(), entries: missing }),
+    local: {
+      digest: localDigest,
+      files: Object.fromEntries(SYNCED_FILES.map((name) => [name, filesEntry(localFiles[name])])),
+    },
+  }
+}
+
+/** The panel-facing description of one snapshot (no file contents). */
+function snapshotMeta(snapshot) {
+  return {
+    digest: snapshot.digest,
+    updatedAt: snapshot.createdAt,
+    device: snapshot.device,
+    profile: snapshot.profile,
+    files: Object.fromEntries(
+      Object.entries(snapshot.files ?? {}).map(([name, entry]) => [name, { sha256: entry.sha256, size: entry.size }]),
+    ),
+    bundles: Array.isArray(snapshot.bundles) ? snapshot.bundles : [],
+  }
+}
+
+/** Fetch the remote snapshot and describe what applying it would change. */
+async function previewRemote(ctx) {
+  const context = await contextOf(ctx)
+  const answer = await callRemote({
+    settings: context.settings,
+    accountId: context.accountId,
+    syncKey: context.syncKey,
+    endpoint: '/v1/snapshot',
+  })
+  const base = await previewAgainstLocal(ctx, answer.snapshot)
+  const syncState = syncStateOf({
+    localDigest: base.localDigest,
+    lastDigest: base.state.digest,
+    lastRevision: base.state.revision,
+    remoteRevision: answer.revision,
+    remoteExists: true,
+  })
+  return {
+    source: 'remote',
+    remote: { revision: answer.revision, ...snapshotMeta(answer.snapshot) },
+    local: base.local,
+    diff: base.diff,
+    files: base.rows,
+    diffs: base.diffs,
+    missing: base.missing,
+    manualPrompt: base.manualPrompt,
+    state: syncState,
+    requiresForce: syncState === 'never-synced' || syncState === 'diverged',
+    snapshot: answer.snapshot,
+  }
+}
+
+/** Describe what importing one exported file would change. */
+async function previewFile(ctx, content, fileName) {
+  const parsed = parseSnapshotFile(content)
+  if (parsed.problem !== undefined) throw new SyncError('bad-file', parsed.problem)
+  const base = await previewAgainstLocal(ctx, parsed.snapshot)
+  const identical = base.localDigest === parsed.snapshot.digest
+  return {
+    source: 'file',
+    file: {
+      name: typeof fileName === 'string' ? fileName : '',
+      ...snapshotMeta(parsed.snapshot),
+      ignored: parsed.ignored,
+    },
+    local: base.local,
+    diff: base.diff,
+    files: base.rows,
+    diffs: base.diffs,
+    missing: base.missing,
+    manualPrompt: base.manualPrompt,
+    state: identical ? 'in-sync' : 'never-synced',
+    requiresForce: !identical,
+    snapshot: parsed.snapshot,
+  }
+}
+
+/** Back up, write, and install what the snapshot needs. */
+async function writeSnapshotToProfile(ctx, { snapshot, missing }) {
+  const backupPath = await backupProfileFiles(profileDir(), join(stateDir(), 'backups'))
+  const written = await applySnapshot({ profileDir: profileDir(), snapshot })
+
+  const installed = []
+  const failed = []
+  for (const entry of missing) {
+    if (entry.localInstall === true) {
+      failed.push({
+        name: entry.name,
+        spec: entry.spec,
+        localInstall: true,
+        message: `本地目录插件（${entry.spec}），源码在另一台机器上，这台机器装不了`,
+      })
+      continue
+    }
+    const manager = ctx.get('pluginManager')
+    if (manager === undefined) {
+      failed.push({ name: entry.name, spec: entry.spec, message: '当前 profile 没有插件管理服务，需要手动安装' })
+      continue
+    }
+    const target = entry.spec === '' ? entry.name : `${entry.name}@${entry.spec}`
+    try {
+      const result = await manager.installBundle(target, { enabled: true })
+      installed.push({ name: entry.name, spec: target, application: result?.application ?? 'unknown' })
+    } catch (error) {
+      failed.push({
+        name: entry.name,
+        spec: entry.spec,
+        message: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+
+  // Installing can append to the bundle selection or rewrite dependency specs;
+  // write the snapshot's manifest once more so the file matches the source
+  // machine exactly.
+  if (written.written.includes('package.json')) {
+    await applySnapshot({ profileDir: profileDir(), snapshot: { files: { 'package.json': snapshot.files['package.json'] } } })
+  }
+
+  const after = await readProfileFiles(profileDir())
+  const digest = digestOf(after)
+  const manualPrompt = manualInstallPrompt({
+    profile: profileName(),
+    entries: failed.map((entry) => ({
+      name: entry.name,
+      spec: entry.spec,
+      localInstall: entry.localInstall === true,
+      reason: entry.message,
+    })),
+  })
+  return {
+    digest,
+    hashes: hashesOf(after),
+    backupPath,
+    written: written.written,
+    missingLocally: written.removed,
+    installed,
+    failed,
+    manualPrompt,
+    restartRequired: installed.length > 0 || written.written.includes('package.json'),
+  }
+}
+
+/** Apply the remote snapshot. */
+async function applyRemote(ctx, { force = false } = {}) {
+  const preview = await previewRemote(ctx)
+  if (!force && preview.requiresForce) {
+    throw new SyncError(
+      'confirmation-required',
+      preview.state === 'never-synced'
+        ? '这台机器从未同步过，应用远端快照会覆盖本地配置（会先自动备份）。'
+        : '本地和远端都改过，直接应用会丢掉本地改动（会先自动备份）。',
+      { state: preview.state, diff: preview.diff },
+    )
+  }
+  const result = await writeSnapshotToProfile(ctx, { snapshot: preview.snapshot, missing: preview.missing })
+  await writeSyncState({
+    revision: preview.remote.revision,
+    digest: result.digest,
+    files: result.hashes,
+    direction: 'pull',
+  })
+  return { ok: true, revision: preview.remote.revision, ...result }
+}
+
+/** Import one exported file (a friend's config, or a copy taken elsewhere). */
+async function importFile(ctx, { content, fileName, apply = false, force = false }) {
+  const preview = await previewFile(ctx, content, fileName)
+  if (apply !== true) {
+    delete preview.snapshot
+    return preview
+  }
+  if (!force && preview.requiresForce) {
+    throw new SyncError('confirmation-required', '导入会覆盖本地配置（会先自动备份）。', { state: preview.state })
+  }
+  const result = await writeSnapshotToProfile(ctx, { snapshot: preview.snapshot, missing: preview.missing })
+  return { ok: true, importedFrom: preview.file.name, ...result }
+}
+
+/** Build the file a user hands to another machine or a friend. */
+async function exportSnapshot(ctx, { includePatch = true } = {}) {
+  const context = await contextOf(ctx)
+  const snapshot = await localSnapshot(context)
+  if (!includePatch) {
+    // Sharing with a friend usually means "my plugin list", not "my provider
+    // setup": dropping the patch layer keeps their models and keys untouched.
+    delete snapshot.files['cordis.patch.yml']
+    snapshot.digest = digestOf(Object.fromEntries(Object.entries(snapshot.files).map(([name, entry]) => [name, entry.content])))
+  }
+  // Local date, not UTC: an evening export in CST must not be dated yesterday.
+  const stamp = new Date().toLocaleDateString('sv-SE')
+  const device = (context.settings.deviceName === '' ? 'dsh' : context.settings.deviceName).replace(/[^a-zA-Z0-9_-]+/g, '-')
+  return {
+    filename: `dsh-profile-${device}-${stamp}.json`,
+    content: `${JSON.stringify(exportEnvelope(snapshot), null, 2)}\n`,
+    files: Object.keys(snapshot.files),
+    bundles: snapshot.bundles.length,
+    includePatch,
+  }
+}
+
+/** Update settings (and the secret when one was supplied). */
+async function updateSettings(ctx, patch) {
+  const settings = await writeSettings(patch)
+  if (typeof patch.syncKey === 'string') await writeSyncKey(ctx, patch.syncKey.trim())
+  return {
+    serverUrl: settings.serverUrl,
+    deviceName: settings.deviceName,
+    namespaceOverride: settings.namespaceOverride,
+    mode: resolveMode(settings),
+    hasKey: (await readSyncKey(ctx)) !== '',
+  }
+}
+
+/** Ping the sync service without touching the snapshot. */
+async function testConnection(ctx) {
+  const context = await contextOf(ctx)
+  const base = context.settings.serverUrl.replace(/\/+$/, '')
+  if (base === '') throw new SyncError('not-configured', '还没有填写同步服务地址')
+  let response
+  try {
+    response = await fetch(`${base}/health`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+  } catch (error) {
+    throw new SyncError('unreachable', `连不上同步服务：${error instanceof Error ? error.message : String(error)}`)
+  }
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok || payload?.ok !== true) {
+    throw new SyncError('bad-response', `同步服务响应异常（HTTP ${response.status}）`)
+  }
+  if (context.syncKey === '') return { ok: true, service: payload.service, namespace: null }
+  const answer = await callRemote({
+    settings: context.settings,
+    accountId: context.accountId,
+    syncKey: context.syncKey,
+    endpoint: '/v1/status',
+  })
+  return { ok: true, service: payload.service, namespace: context.namespace, remoteExists: answer.exists }
+}
+
+// ── HTTP routes for the settings panel ───────────────────────────────────────
+
+function jsonResponse(res, status, body) {
+  const text = JSON.stringify(body)
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+  })
+  res.end(text)
+}
+
+async function readRequestBody(req) {
+  const chunks = []
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > 256 * 1024) throw new SyncError('too-large', '请求体过大')
+    chunks.push(chunk)
+  }
+  if (chunks.length === 0) return {}
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  } catch {
+    throw new SyncError('bad-json', '请求体不是合法 JSON')
+  }
+}
+
+function routeTable(ctx) {
+  return {
+    status: async () => readStatus(ctx),
+    settings: async (body) => {
+      const next = await updateSettings(ctx, {
+        serverUrl: typeof body.serverUrl === 'string' ? body.serverUrl : undefined,
+        syncKey: typeof body.syncKey === 'string' ? body.syncKey : undefined,
+        namespaceOverride: typeof body.namespaceOverride === 'string' ? body.namespaceOverride : undefined,
+        deviceName: typeof body.deviceName === 'string' ? body.deviceName : undefined,
+        mode: typeof body.mode === 'string' ? body.mode : undefined,
+      })
+      return { ...next, status: await readStatus(ctx) }
+    },
+    test: async () => testConnection(ctx),
+    keygen: async () => {
+      const key = randomBytes(24).toString('base64url')
+      await writeSyncKey(ctx, key)
+      return { key }
+    },
+    push: async (body) => pushProfile(ctx, { force: body.force === true }),
+    pull: async (body) => {
+      if (body.apply === true) {
+        const result = await applyRemote(ctx, { force: body.force === true })
+        return { ...result, status: await readStatus(ctx) }
+      }
+      const preview = await previewRemote(ctx)
+      delete preview.snapshot
+      return preview
+    },
+    export: async (body) => exportSnapshot(ctx, { includePatch: body.includePatch !== false }),
+    import: async (body) =>
+      importFile(ctx, {
+        content: typeof body.content === 'string' ? body.content : '',
+        fileName: typeof body.fileName === 'string' ? body.fileName : '',
+        apply: body.apply === true,
+        force: body.force === true,
+      }),
+  }
+}
+
+function registerRoutes(ctx, logger) {
+  const webServer = ctx.get('webServer')
+  if (webServer === undefined) {
+    logger.warn('%s: 没有 webServer 服务，设置面板不可用', PACKAGE)
+    return undefined
+  }
+  const connection = ctx.get('connection')
+  const routes = routeTable(ctx)
+  return webServer.register({
+    kind: 'prefix',
+    path: ROUTE_PREFIX,
+    handler: async (req, res) => {
+      if (connection !== undefined) {
+        try {
+          if (connection.requestRejection(req) !== undefined) {
+            jsonResponse(res, 403, { ok: false, error: { code: 'forbidden', message: 'forbidden' } })
+            return
+          }
+        } catch {
+          jsonResponse(res, 403, { ok: false, error: { code: 'forbidden', message: 'forbidden' } })
+          return
+        }
+      }
+      const url = new URL(req.url ?? '/', 'http://dsh.internal')
+      const action = url.pathname.startsWith(`${ROUTE_PREFIX}/`) ? url.pathname.slice(ROUTE_PREFIX.length + 1) : ''
+      const method = req.method === 'GET' ? 'GET' : 'POST'
+      const handler = Object.hasOwn(routes, action) ? routes[action] : undefined
+      if (typeof handler !== 'function' || action === '') {
+        jsonResponse(res, 404, { ok: false, error: { code: 'not-found', message: `未知操作 ${action}` } })
+        return
+      }
+      if (action === 'status' && method !== 'GET') {
+        jsonResponse(res, 405, { ok: false, error: { code: 'method-error', message: 'status 只接受 GET' } })
+        return
+      }
+      if (action !== 'status' && method !== 'POST') {
+        jsonResponse(res, 405, { ok: false, error: { code: 'method-error', message: `${action} 只接受 POST` } })
+        return
+      }
+      try {
+        const body = action === 'status' ? {} : await readRequestBody(req)
+        jsonResponse(res, 200, { ok: true, data: await handler(body) })
+      } catch (error) {
+        if (error instanceof SyncError) {
+          jsonResponse(res, 400, { ok: false, error: { code: error.code, message: error.message, ...error.extra } })
+          return
+        }
+        logger.error('%s: %s', PACKAGE, error)
+        jsonResponse(res, 500, {
+          ok: false,
+          error: { code: 'internal', message: error instanceof Error ? error.message : String(error) },
+        })
+      }
+    },
+  })
+}
+
+// ── agent tool ───────────────────────────────────────────────────────────────
+
+/**
+ * Build a plain tool definition (a JSON-Schema parameter object plus execute),
+ * which is exactly what the tool registry consumes after `defineTool`'s DSL
+ * sugar. Declared locally so the bundle imports no DSH package at all.
+ */
+function profileSyncTool(ctx) {
+  return {
+    name: 'profile_sync',
+    description:
+      '在 DSH 配置同步服务与本机 profile 之间同步配置、插件清单与 provider 设置。status 只读；push 上传本机；pull 预览远端差异；apply 应用远端（先自动备份，必要时需要 force）。',
+    parameters: {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['status', 'push', 'pull', 'apply'],
+          description: 'status 查看状态；push 上传本机；pull 预览远端；apply 应用远端',
+        },
+        force: {
+          type: 'boolean',
+          description: '首次同步或两端都改过时，确认覆盖（apply/push 才用得到）',
+        },
+      },
+      required: ['action'],
+      additionalProperties: false,
+    },
+    output: {
+      schema: {},
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value, null, 2) }],
+    },
+    async execute(args) {
+      const action = typeof args?.action === 'string' ? args.action : 'status'
+      const force = args?.force === true
+      if (action === 'status') return await readStatus(ctx)
+      if (action === 'push') return await pushProfile(ctx, { force })
+      if (action === 'pull') {
+        const preview = await previewRemote(ctx)
+        delete preview.snapshot
+        return preview
+      }
+      if (action === 'apply') return await applyRemote(ctx, { force })
+      throw new SyncError('bad-action', `未知操作 ${action}，可用：status / push / pull / apply`)
+    },
+  }
+}
+
+// ── plugin entry ─────────────────────────────────────────────────────────────
+
+export const name = PACKAGE
+
+/**
+ * Both services are declared so activation waits for them: on a cold start the
+ * Loader may otherwise mount this row before `tools` / `webServer` exist, and a
+ * silent `ctx.get(...) === undefined` leaves the plugin half-alive (no tool, no
+ * routes) with nothing in the UI to explain it.
+ */
+export const inject = ['tools', 'webServer']
+
+/** Best-effort activation trace, so a half-mounted plugin is diagnosable. */
+async function traceActivation(message) {
+  try {
+    await mkdir(stateDir(), { recursive: true })
+    await appendFile(join(stateDir(), 'apply.log'), `${new Date().toISOString()} ${message}\n`, 'utf8')
+  } catch {
+    // A profile without a writable state dir still runs; the log is optional.
+  }
+}
+
+/**
+ * @param {import('@deepseek-ai/cordis').Context} ctx
+ */
+export function apply(ctx) {
+  const logger = ctx.logger
+  try {
+    traceActivation('apply: tools=' + (ctx.get('tools') !== undefined) + ' webServer=' + (ctx.get('webServer') !== undefined))
+
+    const dispose = registerRoutes(ctx, logger)
+    if (dispose !== undefined) ctx.effect(() => dispose)
+
+    ctx.tools.register(profileSyncTool(ctx))
+    logger.info('%s: 已注册 profile_sync 工具与面板路由', PACKAGE)
+    traceActivation('apply: ok')
+  } catch (error) {
+    const message = error instanceof Error ? `${error.message}\n${error.stack ?? ''}` : String(error)
+    logger.error('%s: 激活失败 %s', PACKAGE, message)
+    void traceActivation(`apply: failed ${message}`)
+    throw error
+  }
+}

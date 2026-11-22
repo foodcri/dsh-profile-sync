@@ -29,3 +29,6 @@ Thumbs.db
 # test coverage
 coverage/
 .nyc_output/
+
+# agent scratch space (local only)
+_scratch/

@@ -1,0 +1,7 @@
+# Host + Client halves of the profile sync bundle. The row id matches the
+# package name: dsh-client-modules attaches the browser half to the Loader row
+# whose specifier is the bare package name.
+- insert:
+    - id: dsh-profile-sync
+      name: dsh-profile-sync
+      config: {}
