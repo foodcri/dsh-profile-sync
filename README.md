@@ -1,10 +1,12 @@
-# dsh-plugins
+# dsh-profile-sync
 
-> **当前主要插件：[dsh-profile-sync](dsh-profile-sync/README.md)** — 在两台电脑之间同步 DeepSeek Harness 的 profile 配置（插件清单、`cordis.patch.yml`、provider 设置）。提供三种方式：① 导出/导入配置文件（不用服务器）② 自建同步服务（局域网 / 常开电脑）③ 托管服务（Cloudflare Workers / VPS + 域名）。
+> **DeepSeek Harness 配置同步插件** — 在两台电脑之间同步 profile 配置（插件清单、`cordis.patch.yml`、provider 设置）。提供三种方式：① 导出/导入配置文件（不用服务器）② 自建同步服务（局域网 / 常开电脑）③ 托管服务（Cloudflare Workers / VPS + 域名）。
 >
-> 使用说明见 [dsh-profile-sync/使用指南.md](dsh-profile-sync/使用指南.md)。下面的 monorepo 脚手架说明保留作参考。
+> 插件说明：[dsh-profile-sync/README.md](dsh-profile-sync/README.md) · 操作手册：[dsh-profile-sync/使用指南.md](dsh-profile-sync/使用指南.md)
 
-Monorepo for DeepSeek Harness plugins.
+仓库里还保留着早期的 TypeScript monorepo 脚手架（`packages/`、`scripts/`、CI），仅作参考，与插件本身无关：
+
+## Monorepo scaffold (legacy)
 
 ## Quick start
 
