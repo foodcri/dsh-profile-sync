@@ -434,12 +434,15 @@ window.__ModuleLoader__.load({
     }
 
     async function call(action, body) {
+      const isStatus = action === 'status'
       let response
       try {
         response = await fetch(routeUrl(action), {
-          method: action === 'status' ? 'GET' : 'POST',
-          headers: body === undefined ? {} : { 'content-type': 'application/json' },
-          body: body === undefined ? undefined : JSON.stringify(body),
+          method: isStatus ? 'GET' : 'POST',
+          // Every write must carry a JSON content type: it is what makes a
+          // cross-site caller need a preflight this server never grants.
+          headers: isStatus ? {} : { 'content-type': 'application/json' },
+          body: isStatus ? undefined : JSON.stringify(body ?? {}),
         })
       } catch (error) {
         throw new Error(`无法连接本机 Host：${error instanceof Error ? error.message : String(error)}`)

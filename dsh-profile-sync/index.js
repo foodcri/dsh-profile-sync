@@ -179,9 +179,15 @@ async function readSyncKey(ctx) {
   }
 }
 
+/** The shortest sync key this plugin accepts; `keygen` produces 32 characters. */
+const MIN_SYNC_KEY_LENGTH = 16
+
 async function writeSyncKey(ctx, token) {
   const credentials = ctx.get('credentials')
   if (credentials === undefined) throw new SyncError('no-credentials', '当前 profile 没有凭据服务，无法保存同步密钥')
+  if (typeof token === 'string' && token !== '' && token.length < MIN_SYNC_KEY_LENGTH) {
+    throw new SyncError('weak-key', `同步密钥太短，至少 ${MIN_SYNC_KEY_LENGTH} 个字符（建议直接点「生成」）`)
+  }
   await credentials.modifyRecord(CREDENTIAL_KEY, async () =>
     typeof token === 'string' && token !== '' ? { kind: 'grant', payload: { token } } : undefined,
   )
@@ -349,10 +355,28 @@ function filesEntry(text) {
   return { sha256: hashText(text), size: Buffer.byteLength(text, 'utf8') }
 }
 
+/** npm package names: scoped or plain, lowercase, a conservative charset. */
+const PACKAGE_NAME = /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/i
+
+/** A plain registry version spec. Anything else (git URL, tarball, path) is not auto-installable. */
+const REGISTRY_SPEC = /^[~^<>=* ]*[0-9](\.[0-9x*]+)*([-+][0-9a-z.-]+)?$|^(\*|latest|x)$/i
+
+/** Strip anything that could break out of a prompt line or a list item. */
+function safeText(value, limit = 120) {
+  return String(value ?? '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/[`|]/g, '')
+    .trim()
+    .slice(0, limit)
+}
+
 /**
  * Profile dependencies the remote manifest declares and this machine lacks.
- * A `link:`/`file:` dependency cannot travel: it names a directory on the
- * source machine, so it is reported as needing a manual install.
+ *
+ * A snapshot is untrusted input: a dependency spec is only auto-installable
+ * when it is a plain registry version. `link:`/`file:` names a directory on the
+ * source machine, and a git URL, tarball or path would fetch and build code
+ * from wherever the snapshot says, so those are handed to the user instead.
  */
 function dependencyPlan({ remoteText, localText }) {
   const remoteDeps = bundlesOf(remoteText).dependencies
@@ -361,8 +385,22 @@ function dependencyPlan({ remoteText, localText }) {
   for (const [name, spec] of Object.entries(remoteDeps)) {
     if (name in localDeps) continue
     const specText = typeof spec === 'string' ? spec : ''
-    const local = /^(link:|file:)/.test(specText)
-    missing.push({ name, spec: specText, localInstall: local, installable: !local })
+    const validName = PACKAGE_NAME.test(name)
+    const local = /^(link:|file:|workspace:)/.test(specText)
+    const registry = specText === '' || REGISTRY_SPEC.test(specText)
+    missing.push({
+      name,
+      spec: specText,
+      localInstall: local,
+      installable: validName && registry && !local,
+      ...(validName && registry && !local ? {} : {
+        reason: !validName
+          ? '包名不合法，已跳过'
+          : local
+            ? '本地目录插件，源码在另一台机器上'
+            : '不是 registry 版本（git / 压缩包 / 路径），不会自动安装',
+      }),
+    })
   }
   return missing
 }
@@ -370,16 +408,22 @@ function dependencyPlan({ remoteText, localText }) {
 /**
  * A prompt the user can copy into a DSH conversation when some plugins cannot
  * be installed automatically.
+ *
+ * Every name, spec and reason is sanitized first: the text is generated from an
+ * untrusted snapshot and is meant to be pasted into an AI conversation, so a
+ * crafted package name must not be able to smuggle instructions into it.
  */
 function manualInstallPrompt({ profile, entries }) {
   if (!Array.isArray(entries) || entries.length === 0) return ''
   const items = entries.map((entry, index) => {
-    const target =
-      entry.localInstall === true ? entry.name : `${entry.name}${entry.spec === '' || entry.spec === undefined ? '' : `@${entry.spec}`}`
-    return `${index + 1}. ${target}${entry.reason === undefined ? '' : `\n   原因：${entry.reason}`}`
+    const name = safeText(entry.name, 120)
+    const spec = safeText(entry.spec, 60)
+    const target = entry.localInstall === true ? name : `${name}${spec === '' ? '' : `@${spec}`}`
+    const reason = entry.reason === undefined ? undefined : safeText(entry.reason, 160)
+    return `${index + 1}. ${target}${reason === undefined ? '' : `\n   原因：${reason}`}`
   })
   return [
-    `在这个 DSH profile（${profile}）里，请帮我安装下面这些插件，装完提醒我重启 DSH。`,
+    `在这个 DSH profile（${safeText(profile, 40)}）里，请帮我安装下面这些插件，装完提醒我重启 DSH。`,
     '',
     ...items,
     '',
@@ -563,12 +607,12 @@ async function writeSnapshotToProfile(ctx, { snapshot, missing }) {
   const installed = []
   const failed = []
   for (const entry of missing) {
-    if (entry.localInstall === true) {
+    if (entry.installable !== true) {
       failed.push({
         name: entry.name,
         spec: entry.spec,
-        localInstall: true,
-        message: `本地目录插件（${entry.spec}），源码在另一台机器上，这台机器装不了`,
+        localInstall: entry.localInstall === true,
+        message: entry.reason ?? '这个依赖不会自动安装',
       })
       continue
     }
@@ -784,6 +828,97 @@ function routeTable(ctx) {
   }
 }
 
+/**
+ * Browser trust for the panel routes.
+ *
+ * `connection.requestRejection` alone is not enough here: it accepts requests
+ * that carry no DSH identity, which includes a `fetch()` from any web page the
+ * user visits. Two concrete attacks that check closes:
+ *
+ * 1. CSRF — `text/plain` is a CORS "simple" content type, so a cross-site POST
+ *    reaches this handler without a preflight. The response is unreadable, but
+ *    the write already happened. Requiring `application/json` forces a
+ *    preflight we never answer.
+ * 2. DNS rebinding — a page served from `attacker.example` that re-resolves to
+ *    127.0.0.1 becomes same-origin with this server. Checking `Origin` against
+ *    `Host` does not catch it (`attacker.example` matches itself), so the Host
+ *    header must name a host this server is actually reachable as.
+ */
+function makeTrustCheck(ctx, connection) {
+  const extraHosts = new Set()
+  const noteUrl = (url) => {
+    try {
+      const host = new URL(url).hostname.toLowerCase()
+      if (host !== '') extraHosts.add(host)
+    } catch {
+      // An unset or malformed advertised URL simply adds nothing.
+    }
+  }
+  for (const service of ['webServer', 'webApp']) {
+    const instance = ctx.get(service)
+    if (instance === undefined) continue
+    try {
+      noteUrl(instance.getOrigin?.() ?? instance.getAdvertisedUrl?.() ?? '')
+      noteUrl(instance.getAdvertisedUrl?.() ?? '')
+    } catch {
+      // A service that cannot answer contributes no allowed host.
+    }
+  }
+
+  return function trustedRequest(req) {
+    if (connection !== undefined) {
+      try {
+        if (connection.requestRejection(req) !== undefined) return { ok: false, reason: 'connection rejected' }
+      } catch {
+        return { ok: false, reason: 'connection rejected' }
+      }
+    }
+
+    const hostHeader = String(req.headers?.host ?? '')
+    if (!hostAllowed(hostHeader, extraHosts)) return { ok: false, reason: `host not allowed: ${hostHeader}` }
+
+    // A browser always sends Origin on cross-site requests, and on same-site
+    // POSTs. Absent Origin means a non-browser client on this machine.
+    const origin = req.headers?.origin
+    if (typeof origin === 'string' && origin !== '') {
+      let originHost
+      try {
+        originHost = new URL(origin).hostname.toLowerCase()
+      } catch {
+        return { ok: false, reason: `malformed origin: ${origin}` }
+      }
+      const forwarded = req.headers?.['x-forwarded-host']
+      const candidates = [hostHeader, typeof forwarded === 'string' ? forwarded : '']
+        .map((value) => bareHost(value))
+        .filter((value) => value !== '')
+      if (!candidates.includes(originHost)) return { ok: false, reason: `origin mismatch: ${origin}` }
+    }
+    return { ok: true }
+  }
+}
+
+/** Hostname part of a Host header, without scheme, port or IPv6 brackets. */
+function bareHost(value) {
+  return String(value)
+    .replace(/^\[/, '')
+    .replace(/\](:\d+)?$/, '')
+    .replace(/:\d+$/, '')
+    .toLowerCase()
+}
+
+/** Loopback, private LAN ranges and mDNS names, plus hosts the server advertises. */
+function hostAllowed(hostHeader, extraHosts) {
+  const host = bareHost(hostHeader)
+  if (host === '') return false
+  if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '0.0.0.0') return true
+  if (/^127\./.test(host)) return true
+  if (/^10\./.test(host)) return true
+  if (/^192\.168\./.test(host)) return true
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true
+  if (host.endsWith('.local')) return true
+  return extraHosts.has(host)
+}
+
 function registerRoutes(ctx, logger) {
   const webServer = ctx.get('webServer')
   if (webServer === undefined) {
@@ -791,21 +926,17 @@ function registerRoutes(ctx, logger) {
     return undefined
   }
   const connection = ctx.get('connection')
+  const trustedRequest = makeTrustCheck(ctx, connection)
   const routes = routeTable(ctx)
   return webServer.register({
     kind: 'prefix',
     path: ROUTE_PREFIX,
     handler: async (req, res) => {
-      if (connection !== undefined) {
-        try {
-          if (connection.requestRejection(req) !== undefined) {
-            jsonResponse(res, 403, { ok: false, error: { code: 'forbidden', message: 'forbidden' } })
-            return
-          }
-        } catch {
-          jsonResponse(res, 403, { ok: false, error: { code: 'forbidden', message: 'forbidden' } })
-          return
-        }
+      const trust = trustedRequest(req)
+      if (!trust.ok) {
+        logger.warn('%s: 拒绝面板请求（%s）', PACKAGE, trust.reason)
+        jsonResponse(res, 403, { ok: false, error: { code: 'forbidden', message: 'forbidden' } })
+        return
       }
       const url = new URL(req.url ?? '/', 'http://dsh.internal')
       const action = url.pathname.startsWith(`${ROUTE_PREFIX}/`) ? url.pathname.slice(ROUTE_PREFIX.length + 1) : ''
@@ -822,6 +953,16 @@ function registerRoutes(ctx, logger) {
       if (action !== 'status' && method !== 'POST') {
         jsonResponse(res, 405, { ok: false, error: { code: 'method-error', message: `${action} 只接受 POST` } })
         return
+      }
+      // A JSON content type is what forces a CORS preflight for cross-site
+      // callers; `text/plain` would be a simple request that mutates state
+      // before anyone can read a response.
+      if (method === 'POST') {
+        const type = String(req.headers?.['content-type'] ?? '').toLowerCase()
+        if (!type.startsWith('application/json')) {
+          jsonResponse(res, 415, { ok: false, error: { code: 'content-type', message: '需要 Content-Type: application/json' } })
+          return
+        }
       }
       try {
         const body = action === 'status' ? {} : await readRequestBody(req)

@@ -1,45 +1,91 @@
 # dsh-profile-sync
 
-> **DeepSeek Harness 配置同步插件** — 在两台电脑之间同步 profile 配置（插件清单、`cordis.patch.yml`、provider 设置）。提供三种方式：① 导出/导入配置文件（不用服务器）② 自建同步服务（局域网 / 常开电脑）③ 托管服务（Cloudflare Workers / VPS + 域名）。
->
-> 插件说明：[dsh-profile-sync/README.md](dsh-profile-sync/README.md) · 操作手册：[dsh-profile-sync/使用指南.md](dsh-profile-sync/使用指南.md)
+[![CI](https://github.com/foodcri/dsh-profile-sync/actions/workflows/plugin-ci.yml/badge.svg)](https://github.com/foodcri/dsh-profile-sync/actions/workflows/plugin-ci.yml)
 
-仓库里还保留着早期的 TypeScript monorepo 脚手架（`packages/`、`scripts/`、CI），仅作参考，与插件本身无关：
+A **DeepSeek Harness** plugin that moves a profile's declarative configuration
+between machines. Your plugin list, provider setup and patch layer follow you to
+another computer instead of being rebuilt by hand.
 
-## Monorepo scaffold (legacy)
+[中文说明](README.zh-CN.md) · [Plugin README](dsh-profile-sync/README.md) · [Guide](dsh-profile-sync/docs/GUIDE.md) · [Security](SECURITY.md)
 
-## Quick start
+## What it moves
+
+| File | What is in it |
+| --- | --- |
+| `package.json` | bundle selection and dependencies |
+| `cordis.patch.yml` | provider/model settings, per-plugin config |
+| `pnpm-workspace.yaml` | workspace settings, build-approval policy |
+
+Sessions, `~/.dsh/storages` and API keys are never synced.
+
+## Three ways to sync
+
+Pick one in the panel. All three move the same files; switching is free.
+
+| Mode | Needs | Cost | Best for |
+| --- | --- | --- | --- |
+| **① File** | nothing | free | Occasional moves, offline machines, sharing with a friend |
+| **② Self-hosted** | an always-on machine (NAS, router box, spare laptop) | free | Two machines you use regularly, same LAN |
+| **③ Managed** | Cloudflare Workers or a VPS, plus a domain | a domain, ~$6/yr | Reachable anywhere, no machine has to stay on |
+
+## Install
+
+```
+Plugins → Add plugin → local directory → <path to dsh-profile-sync>
+```
+
+Restart DSH. The panel lives on the bundle's page under **Plugins**.
+
+A git dependency works too:
 
 ```bash
-npm install          # install workspace dependencies
-npm run build        # build every package
-npm test             # test every package
+pnpm add "github:foodcri/dsh-profile-sync#path:dsh-profile-sync"
 ```
 
-## Layout
+## Features
+
+- **Snapshot sync** over a small HTTP service, namespaced by your signed-in
+  account plus a sync key — change either and you get a different namespace.
+- **Per-file conflict reporting**: `both`, `local-only`, `remote-only`, `added`,
+  `removed`, `same`, each with an expandable unified diff.
+- **No automatic merge.** `cordis.patch.yml` contains `!!js` expressions and
+  comments; choosing beats merging. Conflicting writes require confirmation and
+  are backed up first.
+- **Missing plugins install themselves** through the profile's plugin manager
+  when the spec is a plain registry version; anything else produces a copy-ready
+  install prompt for an agent.
+- **Agent tool** `profile_sync` (`status` / `push` / `pull` / `apply`) — the same
+  functions the panel calls.
+- **No build step, no dependencies.** Plain ES modules on both halves.
+
+## Safety in one paragraph
+
+A snapshot is code, not data: `cordis.patch.yml` supports `!!js` expressions that
+the Loader evaluates at startup, so applying one from someone you do not trust is
+equivalent to running their code. The panel always shows the diff and backs up
+first, and you can export a plugin list without the patch layer. API keys stay in
+`~/.dsh/.credentials.yaml` and never leave the machine. The local panel writes are
+fenced against CSRF and DNS rebinding — see [SECURITY.md](SECURITY.md).
+
+## Repository layout
 
 ```
-packages/
-  plugin-core/       shared types + helpers (@dsh-plugins/core)
-  example-plugin/    reference plugin implementation
-scripts/
-  new-plugin.mjs     scaffold a new plugin package
-  clean.mjs          remove all build output
+dsh-profile-sync/        the plugin (Host half, browser half, sync service, tests)
+packages/ scripts/       the original TypeScript monorepo scaffold, kept for reference
 ```
 
-## Adding a plugin
+## Development
+
+Node 20+, no install step:
 
 ```bash
-npm run new-plugin -- <plugin-name>
+cd dsh-profile-sync
+node test/e2e.mjs
+node worker/dev-server.js --port 8787 --data ./.dev-data
 ```
 
-This creates `packages/<plugin-name>` from the standard template, wires it
-into the workspace, and builds it once to verify.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the details.
 
-## Conventions
+## License
 
-- Every package is private until you decide to publish.
-- Package name: `@dsh-plugins/<plugin-name>`.
-- Entry point: `src/index.ts`, exporting a `plugin` object with
-  `activate()` / `deactivate()`.
-- Tests live next to the code as `*.test.ts`.
+[MIT](LICENSE)

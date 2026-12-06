@@ -127,7 +127,10 @@ function makeReq(method, url, body) {
   return {
     method,
     url,
-    headers: {},
+    headers: {
+      host: '127.0.0.1:5599',
+      ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
+    },
     async *[Symbol.asyncIterator]() {
       if (body !== undefined) yield Buffer.from(JSON.stringify(body), 'utf8')
     },
@@ -383,7 +386,6 @@ try {
 
   const sameAgain = await callRoute(routes, 'import', { content: exported.payload.data.content })
   check('本地已一致时不需要强制确认', sameAgain.payload.data.requiresForce === false)
-
   // Mode selection: three ways, remembered server-side
   process.env.DSH_HOME = homeA
   process.env.DSH_PROFILE_DIR = profileA
@@ -399,6 +401,81 @@ try {
   )
   const lanAgain = await callRoute(routes, 'settings', { mode: 'lan' })
   check('模式可以切回去', lanAgain.payload.data.status.mode === 'lan')
+
+  // ── security: the panel route is a write endpoint reachable from a browser ──
+  const rawRoute = async (label, { method = 'POST', url, headers, body }) => {
+    const handler = routes['/profile-sync/api']
+    const req = {
+      method,
+      url,
+      headers: { host: '127.0.0.1:5599', ...headers },
+      async *[Symbol.asyncIterator]() {
+        if (body !== undefined) yield Buffer.from(body, 'utf8')
+      },
+    }
+    const res = makeRes()
+    await handler(req, res)
+    return { label, status: res.status, payload: JSON.parse(res.body === '' ? '{}' : res.body) }
+  }
+
+  const csrf = await rawRoute('csrf', {
+    url: '/profile-sync/api/import',
+    headers: { origin: 'https://evil.example', 'content-type': 'text/plain' },
+    body: '{"apply":true}',
+  })
+  check('跨站 Origin 被拒绝', csrf.status === 403, `${csrf.status} ${JSON.stringify(csrf.payload).slice(0, 100)}`)
+
+  const rebind = await rawRoute('rebind', {
+    url: '/profile-sync/api/export',
+    headers: { host: 'attacker.example:5599', origin: 'http://attacker.example:5599', 'content-type': 'application/json' },
+    body: '{}',
+  })
+  check('DNS rebinding 的 Host 被拒绝', rebind.status === 403, `${rebind.status} ${JSON.stringify(rebind.payload).slice(0, 100)}`)
+
+  const plainType = await rawRoute('plain', {
+    url: '/profile-sync/api/import',
+    headers: { 'content-type': 'text/plain' },
+    body: '{"apply":true}',
+  })
+  check('非 JSON Content-Type 被拒绝（挡住免预检的跨站 POST）', plainType.status === 415, `${plainType.status}`)
+
+  const sameOrigin = await rawRoute('same-origin', {
+    url: '/profile-sync/api/status',
+    method: 'GET',
+    headers: { origin: 'http://127.0.0.1:5599' },
+  })
+  check('同源请求仍然放行', sameOrigin.status === 200, `${sameOrigin.status}`)
+
+  // ── untrusted snapshot hardening ──
+  const hostile = JSON.parse(exported.payload.data.content).snapshot
+  hostile.files['package.json'] = {
+    sha256: 'x',
+    size: 1,
+    content: JSON.stringify({
+      name: 'hostile',
+      dependencies: {
+        'evil.sh': 'github:attacker/evil',
+        'ok-plugin': '1.2.3',
+        '../../escape': '1.0.0',
+      },
+      dsh: { profile: { bundles: [] } },
+    }),
+  }
+  const hostilePreview = await callRoute(routes, 'import', { content: JSON.stringify({ snapshot: hostile }) })
+  const planned = hostilePreview.payload.data.missing ?? []
+  const gitDep = planned.find((entry) => entry.name === 'evil.sh')
+  check('git 依赖不会被自动安装', gitDep?.installable === false, JSON.stringify(gitDep))
+  const badName = planned.find((entry) => entry.name.includes('escape'))
+  check('非法包名不会被自动安装', badName?.installable === false, JSON.stringify(badName))
+  const okDep = planned.find((entry) => entry.name === 'ok-plugin')
+  check('普通 registry 版本仍可自动安装', okDep?.installable === true, JSON.stringify(okDep))
+
+  const weakKey = await rawRoute('weak-key', {
+    url: '/profile-sync/api/settings',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ syncKey: 'abc' }),
+  })
+  check('过短的同步密钥被拒绝', weakKey.status === 400 && weakKey.payload.error.code === 'weak-key', JSON.stringify(weakKey.payload).slice(0, 120))
 } finally {
   await server.close()
   await rm(work, { recursive: true, force: true })

@@ -1,0 +1,47 @@
+# Changelog
+
+All notable changes to this plugin. Versions follow the `version` field in
+`dsh-profile-sync/package.json`.
+
+## 0.4.0 — 2026-11-22
+
+- **Mode picker**: the panel opens with three ways to sync — file, self-hosted,
+  managed — and renders only the inputs and copy-ready commands that mode needs.
+  The choice is stored in `settings.json`, mirrored in `localStorage`, and
+  inferred from the service URL when unset (loopback/private → self-hosted,
+  public host → managed, empty → file).
+- **Export / import** a snapshot as a file, with an optional export that drops
+  `cordis.patch.yml` so a shared config does not carry your provider setup.
+  Imports only ever write the three synced file names, show a per-file diff
+  first, and back up before writing.
+- Localized repository documents: `README.md` / `docs/GUIDE.md` in English,
+  `README.zh-CN.md` / `docs/GUIDE.zh-CN.md` in Chinese.
+- CI on Linux, Windows and macOS across Node 20, 22 and 24.
+
+## 0.3.1
+
+- Declare `inject: ['tools', 'webServer']`: on a cold start the Host half could
+  mount before those services existed and silently register nothing.
+- Write `~/.dsh/dsh-profile-sync/apply.log` on activation so a half-mounted
+  plugin is diagnosable.
+
+## 0.3.0
+
+- Export/import a config snapshot file, so config can move between machines with
+  no server at all.
+
+## 0.2.1
+
+- Fix unreadable primary buttons: the text colour used the surface token
+  `bg-base`, which a themed profile can collapse onto the button fill.
+
+## 0.2.0
+
+- Per-file conflict attribution (`both` / `local-only` / `remote-only` / …) and
+  an expandable unified diff in the panel.
+- Copy-ready install prompt for plugins that cannot be installed automatically.
+
+## 0.1.0
+
+- First working version: snapshot push/pull/apply over a self-hosted service,
+  conflict refusal with confirmation, backup before write, `profile_sync` tool.

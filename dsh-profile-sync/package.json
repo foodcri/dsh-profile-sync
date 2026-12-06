@@ -3,6 +3,31 @@
   "version": "0.4.0",
   "private": true,
   "description": "把 DSH profile 的插件清单、配置和 provider 设置同步到另一台电脑，提供三种方式：导出/导入配置文件（不用服务器）、自建同步服务（局域网或常开电脑）、托管服务（Cloudflare/VPS + 域名）。冲突文件会列在插件页并可直接看差异，装不上的插件会生成可复制的安装提示词。",
+  "license": "MIT",
+  "author": {
+    "name": "foodcri"
+  },
+  "homepage": "https://github.com/foodcri/dsh-profile-sync#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/foodcri/dsh-profile-sync.git",
+    "directory": "dsh-profile-sync"
+  },
+  "bugs": {
+    "url": "https://github.com/foodcri/dsh-profile-sync/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "profile",
+    "sync",
+    "backup",
+    "config"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "type": "module",
   "main": "./index.js",
   "exports": {
@@ -19,7 +44,10 @@
     "locale/*.json",
     "docs",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "README.zh-CN.md"
   ],
   "dsh": {
     "bundle": {

@@ -1,0 +1,79 @@
+# dsh-profile-sync
+
+[![CI](https://github.com/foodcri/dsh-profile-sync/actions/workflows/plugin-ci.yml/badge.svg)](https://github.com/foodcri/dsh-profile-sync/actions/workflows/plugin-ci.yml)
+
+一个 **DeepSeek Harness** 插件：把 profile 的声明式配置在电脑之间搬来搬去。插件清单、
+provider 设置和补丁层跟着你走，换一台电脑不用重配一遍。
+
+[English](README.md) · [插件说明](dsh-profile-sync/README.zh-CN.md) · [操作手册](dsh-profile-sync/docs/GUIDE.zh-CN.md) · [安全模型](SECURITY.md)
+
+## 同步哪三个文件
+
+| 文件 | 内容 |
+| --- | --- |
+| `package.json` | 插件清单与依赖 |
+| `cordis.patch.yml` | provider / 模型设置、各插件配置 |
+| `pnpm-workspace.yaml` | 工作区设置、构建脚本白名单 |
+
+会话记录、`~/.dsh/storages`、API Key 一律不同步。
+
+## 三种方式（面板里三选一）
+
+| 方式 | 需要什么 | 成本 | 适合 |
+| --- | --- | --- | --- |
+| **① 文件** | 什么都不用 | 0 元 | 偶尔搬一次、离线机器、分享给朋友 |
+| **② 自建服务** | 一台常开的机器（NAS / 软路由 / 旧笔记本） | 0 元 | 两台常用机器，同一局域网 |
+| **③ 托管服务** | Cloudflare Workers 或 VPS + 域名 | 域名约 ¥40/年 | 随时可达，不依赖任何一台机器开机 |
+
+## 安装
+
+```
+插件 → Add plugin → 本地目录 → <dsh-profile-sync 目录>
+```
+
+重启 DSH，面板在 **插件** 页里本插件的详情页。
+
+也可以从 git 装：
+
+```bash
+pnpm add "github:foodcri/dsh-profile-sync#path:dsh-profile-sync"
+```
+
+## 特点
+
+- **快照同步**：一个很小的自建 HTTP 服务，命名空间由「登录账号 + 同步密钥」派生，换账号或换密钥就是另一份数据。
+- **逐文件冲突归因**：`两边都改` / `仅本地` / `仅远端` / `本地缺失` / `远端没有` / `一致`，每个差异都能展开统一的 diff。
+- **不自动合并**：`cordis.patch.yml` 里有 `!!js` 表达式和注释，二选一比自动合并安全。冲突写入需要确认，且先备份。
+- **装不上的插件自动提示**：registry 版本会通过插件管理器自动装；`link:` 目录、git 依赖等会生成一段可复制的安装提示词。
+- **Agent 工具** `profile_sync`（`status` / `push` / `pull` / `apply`），和面板调用的是同一套函数。
+- **无构建步骤、无第三方依赖**：两端都是纯 ES 模块。
+
+## 安全（一句话版）
+
+快照是代码不是数据：`cordis.patch.yml` 支持 Loader 启动时求值的 `!!js` 表达式，
+所以应用来路不明的快照等于运行对方的代码。面板永远先显示 diff、先备份；只分享插件
+清单时可以不导出补丁层。API Key 存在 `~/.dsh/.credentials.yaml`，不会离开本机。
+本机面板写入接口有 CSRF 与 DNS rebinding 防护，细节见 [SECURITY.md](SECURITY.md)。
+
+## 仓库结构
+
+```
+dsh-profile-sync/        插件本体（Host 半、浏览器半、同步服务、测试）
+packages/ scripts/       早期的 TypeScript monorepo 脚手架，仅作参考
+```
+
+## 开发
+
+Node 20+，无需安装依赖：
+
+```bash
+cd dsh-profile-sync
+node test/e2e.mjs
+node worker/dev-server.js --port 8787 --data ./.dev-data
+```
+
+细节见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+## 许可
+
+[MIT](LICENSE)

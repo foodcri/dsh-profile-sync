@@ -1,0 +1,48 @@
+name: Plugin CI
+
+on:
+  push:
+    branches: [main]
+    paths: ['dsh-profile-sync/**', '.github/workflows/plugin-ci.yml']
+  pull_request:
+    paths: ['dsh-profile-sync/**', '.github/workflows/plugin-ci.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plugin:
+    name: plugin (${{ matrix.os }}, node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: ['20', '22', '24']
+    defaults:
+      run:
+        working-directory: dsh-profile-sync
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      # No dependencies to install: the plugin uses Node built-ins only.
+      - name: Syntax check
+        run: |
+          node --check index.js
+          node --check client.js
+          node --check lib/core.js
+          node --check worker/src/handler.js
+          node --check worker/src/local-server.js
+          node --check worker/dev-server.js
+          node --check test/e2e.mjs
+
+      - name: Validate manifests
+        run: node -e "for (const f of ['package.json','locale/en.json','locale/zh.json']) JSON.parse(require('node:fs').readFileSync(f,'utf8')); console.log('ok')"
+
+      - name: End-to-end checks
+        run: node test/e2e.mjs
