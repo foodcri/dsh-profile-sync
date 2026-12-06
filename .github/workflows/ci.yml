@@ -18,6 +18,7 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
+      # Build first: example-plugin resolves @dsh-plugins/core through dist/*.d.ts
       - run: npm run build
+      - run: npm run typecheck
       - run: npm test
