@@ -30,11 +30,24 @@ Pick one in the panel. All three move the same files; switching is free.
 
 ## Install
 
+**From the Discover tab** (one click, and you get update notices):
+
+```
+Plugins → Discover → Add index source
+https://raw.githubusercontent.com/foodcri/dsh-profile-sync/main/market/index.json
+```
+
+The index serves this plugin as a commit-pinned Git source, so nothing is
+published to npm. `Update` appears on the card when a newer version is listed.
+
+**From a local checkout:**
+
 ```
 Plugins → Add plugin → local directory → <path to dsh-profile-sync>
 ```
 
-Restart DSH. The panel lives on the bundle's page under **Plugins**.
+Either way, restart DSH afterwards. The panel lives on the bundle's page under
+**Plugins**.
 
 A git dependency works too:
 
@@ -71,6 +84,7 @@ fenced against CSRF and DNS rebinding — see [SECURITY.md](SECURITY.md).
 
 ```
 dsh-profile-sync/        the plugin (Host half, browser half, sync service, tests)
+market/                  plugin index for the Discover tab + its generators
 packages/ scripts/       the original TypeScript monorepo scaffold, kept for reference
 ```
 

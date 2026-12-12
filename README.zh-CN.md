@@ -27,11 +27,22 @@ provider 设置和补丁层跟着你走，换一台电脑不用重配一遍。
 
 ## 安装
 
+**从 Discover 标签一键安装**（还能收到更新）：
+
+```
+插件 → Discover → Add index source
+https://raw.githubusercontent.com/foodcri/dsh-profile-sync/main/market/index.json
+```
+
+索引把这个插件描述为**钉死提交的 Git 源**，所以不需要发布到 npm。有新版本时卡片上会出现 `Update`。
+
+**从本地目录安装：**
+
 ```
 插件 → Add plugin → 本地目录 → <dsh-profile-sync 目录>
 ```
 
-重启 DSH，面板在 **插件** 页里本插件的详情页。
+两种方式装完都重启 DSH，面板在 **插件** 页里本插件的详情页。
 
 也可以从 git 装：
 
@@ -59,6 +70,7 @@ pnpm add "github:foodcri/dsh-profile-sync#path:dsh-profile-sync"
 
 ```
 dsh-profile-sync/        插件本体（Host 半、浏览器半、同步服务、测试）
+market/                  Discover 标签用的插件索引及其生成/校验脚本
 packages/ scripts/       早期的 TypeScript monorepo 脚手架，仅作参考
 ```
 

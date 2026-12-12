@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "title": {
+    "en": "foodcri's DSH plugins",
+    "zh": "foodcri 的 DSH 插件"
+  },
+  "description": {
+    "en": "Plugins for DeepSeek Harness, installed straight from Git.",
+    "zh": "DeepSeek Harness 插件，直接从 Git 安装。"
+  },
+  "metadata": {
+    "categories": {
+      "sync": {
+        "title": {
+          "en": "Sync & backup",
+          "zh": "同步与备份"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "dsh-profile-sync",
+      "title": {
+        "en": "Profile sync",
+        "zh": "配置同步"
+      },
+      "description": {
+        "en": "Move a DSH profile's plugin list, patch layer and provider settings between machines — by file, a self-hosted service, or a managed one.",
+        "zh": "在电脑之间搬 DSH profile 的插件清单、补丁层和 provider 设置：文件、自建服务、托管服务三种方式。"
+      },
+      "icon": "https://raw.githubusercontent.com/foodcri/dsh-profile-sync/feefb569d02e4cad45c5c9876b25773e3d1bfb1e/dsh-profile-sync/icon.svg",
+      "author": "foodcri",
+      "homepage": "https://github.com/foodcri/dsh-profile-sync",
+      "repository": {
+        "url": "https://github.com/foodcri/dsh-profile-sync",
+        "directory": "dsh-profile-sync"
+      },
+      "metadata": {
+        "category": "sync",
+        "keywords": [
+          "dsh",
+          "dsh-plugin",
+          "deepseek-harness",
+          "profile",
+          "sync",
+          "backup",
+          "config"
+        ],
+        "labels": []
+      },
+      "versions": [
+        {
+          "version": "0.4.0",
+          "publishTimestamp": 1797084570,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/foodcri/dsh-profile-sync.git",
+            "commit": "feefb569d02e4cad45c5c9876b25773e3d1bfb1e",
+            "path": "dsh-profile-sync"
+          },
+          "engines": {}
+        }
+      ]
+    }
+  ]
+}
