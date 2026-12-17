@@ -29,7 +29,7 @@
         "en": "Move a DSH profile's plugin list, patch layer and provider settings between machines — by file, a self-hosted service, or a managed one.",
         "zh": "在电脑之间搬 DSH profile 的插件清单、补丁层和 provider 设置：文件、自建服务、托管服务三种方式。"
       },
-      "icon": "https://raw.githubusercontent.com/foodcri/dsh-profile-sync/698e2575aeb54db6bfa40f2984550fc60ea7467b/dsh-profile-sync/icon.svg",
+      "icon": "https://raw.githubusercontent.com/foodcri/dsh-profile-sync/b95ae06b272e68ab2e25595461260c28dee6d18e/dsh-profile-sync/icon.svg",
       "author": "foodcri",
       "homepage": "https://github.com/foodcri/dsh-profile-sync",
       "repository": {
@@ -52,11 +52,11 @@
       "versions": [
         {
           "version": "0.5.0",
-          "publishTimestamp": 1797526454,
+          "publishTimestamp": 1797526806,
           "source": {
             "type": "git",
             "url": "https://github.com/foodcri/dsh-profile-sync.git",
-            "commit": "698e2575aeb54db6bfa40f2984550fc60ea7467b",
+            "commit": "b95ae06b272e68ab2e25595461260c28dee6d18e",
             "path": "dsh-profile-sync"
           },
           "engines": {}
