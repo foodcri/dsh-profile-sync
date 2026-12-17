@@ -6,6 +6,11 @@ A **DeepSeek Harness** plugin that moves a profile's declarative configuration
 between machines. Your plugin list, provider setup and patch layer follow you to
 another computer instead of being rebuilt by hand.
 
+> **Current recommended release: 0.7.2.** Users of 0.7.0 / 0.7.1 should upgrade
+> and restart DSH. No need to regenerate sync keys or reconfigure; existing
+> `state.json` and backups are compatible. See [release notes](dsh-profile-sync/docs/RELEASE-0.7.2.md)
+> for fixes and the real-machine items that are still unverified.
+
 [中文说明](README.zh-CN.md) · [Plugin README](dsh-profile-sync/README.md) · [Guide](dsh-profile-sync/docs/GUIDE.md) · [Security](SECURITY.md)
 
 ## What it moves
@@ -74,7 +79,7 @@ pnpm add "github:foodcri/dsh-profile-sync#path:dsh-profile-sync"
 - **Missing plugins install themselves** through the profile's plugin manager
   when the spec is a plain registry version; anything else produces a copy-ready
   install prompt for an agent.
-- **Agent tool** `profile_sync` (`status` / `push` / `pull` / `apply`) — the same
+- **Agent tool** `profile_sync` (`status` / `push` / `pull` / `apply` / `restore`) — the same
   functions the panel calls.
 - **No build step, no dependencies.** Plain ES modules on both halves.
 

@@ -13,7 +13,7 @@ Round-3 convergence fixes:
 - **0.7.0 compatibility**: remote/local/last-sync comparisons now use per-file
   SHA-256 hashes (not the old whole-pack digest formula), so partial snapshots
   and old `state.json` records written by 0.7.0 converge to `in-sync` after
-  apply. e2e adds an old-digest partial snapshot and an old two-file state.
+  apply. e2e adds an old-digest partial snapshot and an old single-file partial state.
 - Agent tool `profile_sync` now accepts and forwards `expectedRemoteRevision`
   and `expectedLocalDigest` on `apply` (matching the panel route).
 - Panel: backup rows no longer duplicate the relative time; `remoteError`

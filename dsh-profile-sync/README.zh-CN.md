@@ -3,6 +3,8 @@
 把一台电脑上的 DSH profile 同步到另一台电脑：插件清单、`cordis.patch.yml`（含模型/provider 设置）、`pnpm-workspace.yaml`。
 存储在你自己的同步服务里，命名空间由 **登录的 DeepSeek 账号 + 同步密钥** 派生，所以换电脑登录同一账号就能取回同一份配置。
 
+> **当前推荐版本：0.7.2** — 0.7.0/0.7.1 用户请升级并重启 DSH；无需重新生成密钥或重新配置。详见[发布说明](docs/RELEASE-0.7.2.md)。
+
 - 同步范围：`package.json`、`cordis.patch.yml`、`pnpm-workspace.yaml`
 - 不同步：会话记录、`~/.dsh/storages` 里的插件数据、API Key（`~/.dsh/.credentials.yaml`）
 - 冲突策略：默认拒绝覆盖；两端都改过时必须显式确认；应用远端/导入前自动备份，推送只覆盖远端、不改本地也不生成本地备份
@@ -97,10 +99,11 @@ node worker/dev-server.js --host 0.0.0.0 --port 8787 --data /var/lib/dsh-profile
 
 ## 4. 状态与冲突
 
-`state` 有六种：
+`state` 有七种：
 
 | state | 含义 | 建议 |
 | --- | --- | --- |
+| `in-sync` | 本地与远端一致 | 不用操作 |
 | `empty` | 本地无记录、远端无快照 | 推送 |
 | `remote-missing` | 本地有同步记录，但远端没有快照（被删、换密钥或换地址） | 推送 |
 | `never-synced` | 远端有快照，本机从未同步 | 预览后确认应用 |

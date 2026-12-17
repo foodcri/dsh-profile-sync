@@ -5,6 +5,8 @@
 一个 **DeepSeek Harness** 插件：把 profile 的声明式配置在电脑之间搬来搬去。插件清单、
 provider 设置和补丁层跟着你走，换一台电脑不用重配一遍。
 
+> **当前推荐版本：0.7.2。** 0.7.0 / 0.7.1 用户请升级并**重启 DSH**；不需要重新生成同步密钥或重新配置，已有 `state.json` 与备份兼容。修复内容与尚未做真机验证的项目见[发布说明](dsh-profile-sync/docs/RELEASE-0.7.2.md)。
+
 [English](README.md) · [插件说明](dsh-profile-sync/README.zh-CN.md) · [操作手册](dsh-profile-sync/docs/GUIDE.zh-CN.md) · [安全模型](SECURITY.md)
 
 ## 同步哪三个文件

@@ -7,6 +7,8 @@ rebuilt by hand.
 
 [中文说明](README.zh-CN.md) · [Step-by-step guide](docs/GUIDE.md) · [Security model](https://github.com/foodcri/dsh-profile-sync/blob/main/SECURITY.md)
 
+> **Current recommended release: 0.7.2** — upgrade from 0.7.0/0.7.1 and restart DSH; no need to regenerate keys or reconfigure. See [release notes](docs/RELEASE-0.7.2.md).
+
 ```
 package.json            bundle selection + dependencies
 cordis.patch.yml        provider/model settings, per-plugin config
