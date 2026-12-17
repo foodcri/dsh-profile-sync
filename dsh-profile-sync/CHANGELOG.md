@@ -3,6 +3,62 @@
 All notable changes to this plugin. Versions follow the `version` field in
 `dsh-profile-sync/package.json`.
 
+## 0.7.0 — 2026-12-18
+
+**Breaking:** file import accepts only the `dsh-profile-sync` envelope
+(`format`, `version: 1`, `tier`), not bare `{snapshot}` objects; the broken
+manual `namespaceOverride` field is removed (old settings are ignored).
+
+Security and data-safety fixes (from the five-user UX review):
+- `local-ahead`: applying a remote snapshot now requires confirmation, so local
+  edits are never overwritten silently.
+- `diverged`: push exposes a confirmation path after `remote-changed`; all
+  client confirmations branch on error codes instead of Chinese substrings.
+- Push confirmation text now describes what actually happens (remote is
+  overwritten; local files stay; no local backup) and apply confirmation names
+  the files it overwrites.
+- Public list export keeps only package names and registry versions: non-registry
+  (link/git/file) entries become name-only `version: null` with no path leak;
+  team share strips device id/name by default and uses a neutral filename.
+- Full migration file import requires `acknowledgeRisk` when the snapshot carries
+  `cordis.patch.yml`; the panel explains the `!!js` / provider-replacement risk.
+- Host allow-list now parses IPs exactly (`hostAllowed`), closing the
+  `127.attacker.com` / `127.0.0.1.nip.io` / `*.local` prefix bypass; dsh-app
+  origin is bound to a valid Host.
+- Sync service serializes writes per namespace (local server real CAS; Worker
+  best-effort within an isolate), history keys include the digest, conflict
+  responses include current revision/digest/device, DELETE clears history.
+- Envelope validation, known synced file names only, snapshot shape hardening;
+  `expectedLocalDigest` TOCTOU checks on apply/import; request bodies limited to
+  2 MiB consistently.
+- `--host` support in `worker/dev-server.js` (LAN binds print a HTTPS warning);
+  `wrangler.toml` is valid TOML (# comments); worker entry included in CI and
+  package `files`.
+
+UX fixes:
+- File mode gets its own intro, hides server/account/status fields, shows a
+  correct badge and no longer renders `fileNote`; mode picker marks the current
+  and recommended option.
+- Default export tier is Team share; Full migration requires a second
+  confirmation; Public list offers readable Markdown copy/download.
+- Keys: generation confirms before replacing an existing key, shows "saved
+  immediately", keeps the new key visible across "Save settings", supports
+  copy pairing info / paste pairing to fill URL+key+mode.
+- Test connection uses the form URL, and distinguishes "reachable, no key",
+  remote snapshot existing, and auth mismatch.
+- Backups list + one-click restore (retention 20, pre-restore backup) in panel
+  and `profile_sync` tool (`restore` + `backupId`); restore never uninstalls
+  plugins and copies only the 3 synced files.
+- `restartRequired` is real: installed plugins / changed `package.json` only,
+  with a `restartReason`; no-change imports write nothing and don't ask restart.
+- Sync state compares remote digest as well as revision; `in-sync` disables
+  push/apply; state hint line explains the next step; refresh button added.
+- Export/import preview shows impact summary and non-registry entries; team
+  preview no longer shows local `cordis.patch.yml` as a remote deletion.
+
+Tests: **90/90** end-to-end checks pass (red→green coverage for the P0s plus
+backup restore, envelope rejection, host prefix bypass, weak-key atomicity).
+
 ## 0.6.0 — 2026-12-18
 
 - Research-informed share tiers (compared with dsh-config-manager /

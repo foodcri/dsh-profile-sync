@@ -12,11 +12,14 @@
 
 import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile, appendFile } from 'node:fs/promises'
+import { isIP } from 'node:net'
 import { homedir, hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import {
   EXPORT_TIERS,
+  PACKAGE_NAME,
+  REGISTRY_SPEC,
   SYNCED_FILES,
   applySnapshot,
   backupProfileFiles,
@@ -29,9 +32,12 @@ import {
   apiKeyEnvNames,
   hashesOf,
   hashText,
+  isRegistryVersion,
+  listBackups,
   parseSnapshotFile,
   pluginListEnvelope,
   readProfileFiles,
+  restoreBackup,
   syncStateOf,
   unifiedDiff,
 } from './lib/core.js'
@@ -106,10 +112,13 @@ function isLocalAddress(rawUrl) {
   try {
     const host = new URL(rawUrl).hostname.toLowerCase()
     if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '0.0.0.0') return true
-    if (/^10\./.test(host)) return true
-    if (/^192\.168\./.test(host)) return true
-    if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true
-    if (host.endsWith('.local')) return true
+    const family = isIP(host)
+    if (family === 4) {
+      const [a, b] = host.split('.').map(Number)
+      if (a === 127 || a === 10) return true
+      if (a === 192 && b === 168) return true
+      if (a === 172 && b >= 16 && b <= 31) return true
+    }
     return false
   } catch {
     return false
@@ -131,7 +140,6 @@ async function readSettings() {
   const stored = await readJson(settingsPath(), {})
   const settings = {
     serverUrl: typeof stored.serverUrl === 'string' ? stored.serverUrl : '',
-    namespaceOverride: typeof stored.namespaceOverride === 'string' ? stored.namespaceOverride : '',
     deviceName: typeof stored.deviceName === 'string' && stored.deviceName !== '' ? stored.deviceName : hostname(),
     deviceId: typeof stored.deviceId === 'string' && stored.deviceId !== '' ? stored.deviceId : randomUUID(),
     mode: typeof stored.mode === 'string' ? stored.mode : '',
@@ -143,7 +151,7 @@ async function readSettings() {
 async function writeSettings(patch) {
   const current = await readSettings()
   const next = { ...current }
-  for (const key of ['serverUrl', 'namespaceOverride', 'deviceName']) {
+  for (const key of ['serverUrl', 'deviceName']) {
     if (typeof patch[key] === 'string') next[key] = patch[key].trim()
   }
   if (typeof patch.mode === 'string' && MODES.includes(patch.mode)) next.mode = patch.mode
@@ -225,8 +233,7 @@ async function accountOf(ctx) {
 }
 
 /** The namespace id: a hash of the account id and the sync key (never the key). */
-function namespaceFor(accountId, syncKey, override) {
-  if (override !== '') return hashText(`dsh-profile-sync:v1:override:${override}`).slice(0, 40)
+function namespaceFor(accountId, syncKey) {
   return hashText(`dsh-profile-sync:v1:${accountId}:${syncKey}`).slice(0, 40)
 }
 
@@ -236,9 +243,14 @@ async function callRemote({ settings, accountId, syncKey, endpoint, method = 'GE
   if (settings.serverUrl === '') throw new SyncError('not-configured', '还没有填写同步服务地址')
   if (syncKey === '') throw new SyncError('no-key', '还没有设置同步密钥')
   const base = settings.serverUrl.replace(/\/+$/, '')
-  const url = new URL(`${base}${endpoint}`)
+  let url
+  try {
+    url = new URL(`${base}${endpoint}`)
+  } catch {
+    throw new SyncError('invalid-url', '同步服务地址不是合法的 URL（需要 http:// 或 https://）')
+  }
   url.searchParams.set('account', accountId === '' ? 'unbound' : accountId)
-  url.searchParams.set('ns', namespaceFor(accountId === '' ? 'unbound' : accountId, syncKey, settings.namespaceOverride))
+  url.searchParams.set('ns', namespaceFor(accountId === '' ? 'unbound' : accountId, syncKey))
   let response
   try {
     response = await fetch(url, {
@@ -264,12 +276,17 @@ async function callRemote({ settings, accountId, syncKey, endpoint, method = 'GE
   if (!response.ok || payload?.ok === false) {
     const code = payload?.error?.code ?? `http-${response.status}`
     const message = payload?.error?.message ?? `同步服务返回 HTTP ${response.status}`
+    const details = { ...(payload?.error ?? {}) }
+    delete details.code
+    delete details.message
+    if (payload?.revision !== undefined) details.revision = payload.revision
     if (code === 'conflict') {
-      throw new SyncError('conflict', '远端快照在你操作期间被别人更新了，请先重新检查状态', {
-        revision: payload?.revision,
+      throw new SyncError('conflict', '远端快照在你操作期间被另一台设备更新了，请先重新检查状态', {
+        ...details,
+        revision: details.revision ?? payload?.revision,
       })
     }
-    throw new SyncError(code, message)
+    throw new SyncError(code, message, details)
   }
   return payload
 }
@@ -281,7 +298,7 @@ async function contextOf(ctx) {
   const syncKey = await readSyncKey(ctx)
   const account = await accountOf(ctx)
   const accountId = account.userId === '' ? 'unbound' : account.userId
-  return { settings, syncKey, account, accountId, namespace: namespaceFor(accountId, syncKey, settings.namespaceOverride) }
+  return { settings, syncKey, account, accountId, namespace: namespaceFor(accountId, syncKey) }
 }
 
 async function localSnapshot(context) {
@@ -326,6 +343,7 @@ async function readStatus(ctx) {
     lastDigest: state.digest,
     lastRevision: state.revision,
     remoteRevision: remote?.revision,
+    remoteDigest: remote?.digest,
     remoteExists: remote !== null,
   })
 
@@ -340,7 +358,6 @@ async function readStatus(ctx) {
     settings: {
       serverUrl: context.settings.serverUrl,
       deviceName: context.settings.deviceName,
-      namespaceOverride: context.settings.namespaceOverride,
       hasKey: context.syncKey !== '',
     },
     local: {
@@ -352,7 +369,8 @@ async function readStatus(ctx) {
     remoteError,
     lastSync: state.revision === undefined ? null : state,
     state: syncState,
-    requiresForce: syncState === 'never-synced' || syncState === 'diverged',
+    backups: await listBackups(join(stateDir(), 'backups')),
+    requiresForce: syncState === 'never-synced' || syncState === 'diverged' || syncState === 'local-ahead',
   }
 }
 
@@ -360,12 +378,6 @@ function filesEntry(text) {
   if (text === null || text === undefined) return null
   return { sha256: hashText(text), size: Buffer.byteLength(text, 'utf8') }
 }
-
-/** npm package names: scoped or plain, lowercase, a conservative charset. */
-const PACKAGE_NAME = /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/i
-
-/** A plain registry version spec. Anything else (git URL, tarball, path) is not auto-installable. */
-const REGISTRY_SPEC = /^[~^<>=* ]*[0-9](\.[0-9x*]+)*([-+][0-9a-z.-]+)?$|^(\*|latest|x)$/i
 
 /** Strip anything that could break out of a prompt line or a list item. */
 function safeText(value, limit = 120) {
@@ -444,6 +456,12 @@ function manualInstallPrompt({ profile, entries }) {
 async function pushProfile(ctx, { force = false } = {}) {
   const context = await contextOf(ctx)
   const snapshot = await localSnapshot(context)
+  if (
+    snapshot.files['package.json'] === undefined ||
+    Object.keys(snapshot.files).length === 0
+  ) {
+    throw new SyncError('empty-profile', '当前 profile 没有可同步的配置文件（package.json 不存在），无法推送。')
+  }
   const state = await readSyncState()
 
   const remoteStatus = await callRemote({
@@ -459,13 +477,15 @@ async function pushProfile(ctx, { force = false } = {}) {
       throw new SyncError(
         'confirmation-required',
         '远端已有一份快照，而这台机器从未同步过；推送会用本地配置覆盖它。',
-        { remoteRevision, localDigest: snapshot.digest },
+        { remoteRevision, localDigest: snapshot.digest, state: 'never-synced' },
       )
     }
     if (state.revision !== remoteRevision) {
+      const localChanged = state.digest !== snapshot.digest
       throw new SyncError('remote-changed', '远端快照比这台机器上的记录更新，请先拉取或检查状态。', {
         remoteRevision,
         lastRevision: state.revision,
+        state: localChanged ? 'diverged' : 'remote-ahead',
       })
     }
   }
@@ -503,19 +523,24 @@ async function previewAgainstLocal(ctx, snapshot) {
   const localFiles = await readProfileFiles(profileDir())
   const localDigest = digestOf(localFiles)
   const state = await readSyncState()
-  const diff = diffAgainst(snapshot, localFiles)
+  const ignored = Object.keys(snapshot?.files ?? {}).filter((name) => !SYNCED_FILES.includes(name))
+  const safeFiles = Object.fromEntries(
+    Object.entries(snapshot?.files ?? {}).filter(([name]) => SYNCED_FILES.includes(name)),
+  )
+  const safeSnapshot = { ...snapshot, files: safeFiles }
+  const diff = diffAgainst(safeSnapshot, localFiles)
 
   // Per-file attribution: which side moved each file since the last sync, and
   // a compact diff for everything applying would rewrite.
-  const rows = classifyFiles({ localFiles, snapshot, lastHashes: state.files })
+  const rows = classifyFiles({ localFiles, snapshot: safeSnapshot, lastHashes: state.files })
   const diffs = {}
   for (const row of rows) {
     if (row.status === 'same') continue
-    diffs[row.name] = unifiedDiff(localFiles[row.name] ?? '', snapshot.files?.[row.name]?.content ?? '')
+    diffs[row.name] = unifiedDiff(localFiles[row.name] ?? '', safeFiles[row.name]?.content ?? '')
   }
 
   const missing = dependencyPlan({
-    remoteText: snapshot.files?.['package.json']?.content,
+    remoteText: safeFiles['package.json']?.content,
     localText: localFiles['package.json'],
   })
 
@@ -526,7 +551,8 @@ async function previewAgainstLocal(ctx, snapshot) {
     rows,
     diffs,
     missing,
-    requiredEnv: apiKeyEnvNames(snapshot.files?.['cordis.patch.yml']?.content),
+    ignored,
+    requiredEnv: apiKeyEnvNames(safeFiles['cordis.patch.yml']?.content),
     manualPrompt: manualInstallPrompt({ profile: profileName(), entries: missing }),
     local: {
       digest: localDigest,
@@ -564,20 +590,27 @@ async function previewRemote(ctx) {
     lastDigest: base.state.digest,
     lastRevision: base.state.revision,
     remoteRevision: answer.revision,
+    remoteDigest: answer.snapshot.digest,
     remoteExists: true,
   })
+  const visibleRows = base.rows.filter((row) => row.status !== 'removed')
+  const visibleDiffs = Object.fromEntries(
+    Object.entries(base.diffs).filter(([name]) => visibleRows.some((row) => row.name === name)),
+  )
+  const localChanged = base.state.digest === undefined || base.localDigest !== base.state.digest
   return {
     source: 'remote',
     remote: { revision: answer.revision, ...snapshotMeta(answer.snapshot) },
     local: base.local,
-    diff: base.diff,
-    files: base.rows,
-    diffs: base.diffs,
+    diff: { changed: base.diff.changed, added: base.diff.added, removed: [] },
+    files: visibleRows,
+    diffs: visibleDiffs,
     missing: base.missing,
+    ignored: base.ignored,
     manualPrompt: base.manualPrompt,
     requiredEnv: base.requiredEnv,
     state: syncState,
-    requiresForce: syncState === 'never-synced' || syncState === 'diverged',
+    requiresForce: syncState === 'never-synced' || syncState === 'diverged' || syncState === 'local-ahead' || localChanged,
     snapshot: answer.snapshot,
   }
 }
@@ -600,10 +633,27 @@ async function previewFile(ctx, content, fileName) {
       digest: digestOf(localFiles),
       files: Object.fromEntries(SYNCED_FILES.map((file) => [file, filesEntry(localFiles[file])])),
     }
-    const remoteText = JSON.stringify({
-      dependencies: Object.fromEntries(parsed.plugins.map((plugin) => [plugin.name, plugin.version])),
-    })
-    const missing = dependencyPlan({ remoteText, localText: localFiles['package.json'] })
+    const registryDeps = {}
+    const nonRegistry = []
+    const localDeps = bundlesOf(localFiles['package.json']).dependencies
+    for (const plugin of parsed.plugins) {
+      if (plugin.version !== null && plugin.version !== undefined) {
+        registryDeps[plugin.name] = plugin.version
+      } else if (!(plugin.name in localDeps)) {
+        nonRegistry.push({
+          name: plugin.name,
+          spec: '',
+          localInstall: false,
+          installable: false,
+          reason: '非 registry 版本，不自动安装',
+        })
+      }
+    }
+    const remoteText = JSON.stringify({ dependencies: registryDeps })
+    const missing = [
+      ...dependencyPlan({ remoteText, localText: localFiles['package.json'] }),
+      ...nonRegistry,
+    ]
     return {
       source: 'file',
       kind: 'plugin-list',
@@ -633,6 +683,10 @@ async function previewFile(ctx, content, fileName) {
   // the import differ. Comparing whole digests would always report a change
   // for a team-tier file whenever the local patch layer exists.
   const identical = base.rows.every((row) => row.status === 'same' || row.status === 'removed')
+  const visibleRows = base.rows.filter((row) => row.status !== 'removed')
+  const visibleDiffs = Object.fromEntries(
+    Object.entries(base.diffs).filter(([name]) => visibleRows.some((row) => row.name === name)),
+  )
   return {
     source: 'file',
     kind: 'snapshot',
@@ -643,14 +697,17 @@ async function previewFile(ctx, content, fileName) {
       tier: parsed.tier,
     },
     local: base.local,
-    diff: base.diff,
-    files: base.rows,
-    diffs: base.diffs,
+    diff: { changed: base.diff.changed, added: base.diff.added, removed: [] },
+    files: visibleRows,
+    diffs: visibleDiffs,
     missing: base.missing,
+    ignored: [...base.ignored, ...parsed.ignored],
     manualPrompt: base.manualPrompt,
     requiredEnv: base.requiredEnv,
     state: identical ? 'in-sync' : 'never-synced',
     requiresForce: !identical,
+    requiresAck: parsed.snapshot.files?.['cordis.patch.yml'] !== undefined,
+    hasPatch: parsed.snapshot.files?.['cordis.patch.yml'] !== undefined,
     snapshot: parsed.snapshot,
   }
 }
@@ -724,29 +781,38 @@ async function writeSnapshotToProfile(ctx, { snapshot, missing }) {
 
   const after = await readProfileFiles(profileDir())
   const digest = digestOf(after)
+  const restartReason =
+    installed.length > 0 ? 'plugins-installed' : written.written.includes('package.json') ? 'manifest-changed' : null
   return {
     digest,
     hashes: hashesOf(after),
     backupPath,
     written: written.written,
+    unchanged: written.unchanged ?? [],
     missingLocally: written.removed,
     installed,
     failed,
     requiredEnv: apiKeyEnvNames(snapshot.files?.['cordis.patch.yml']?.content),
     manualPrompt: promptForFailures(failed),
-    restartRequired: installed.length > 0 || written.written.includes('package.json'),
+    restartRequired: restartReason !== null,
+    restartReason,
   }
 }
 
 /** Apply the remote snapshot. */
-async function applyRemote(ctx, { force = false } = {}) {
+async function applyRemote(ctx, { force = false, expectedLocalDigest } = {}) {
   const preview = await previewRemote(ctx)
+  if (typeof expectedLocalDigest === 'string' && expectedLocalDigest !== preview.local.digest) {
+    throw new SyncError('stale-preview', '本地配置在预览之后发生了变化，请重新预览再应用。', { expectedLocalDigest })
+  }
   if (!force && preview.requiresForce) {
     throw new SyncError(
       'confirmation-required',
-      preview.state === 'never-synced'
-        ? '这台机器从未同步过，应用远端快照会覆盖本地配置（会先自动备份）。'
-        : '本地和远端都改过，直接应用会丢掉本地改动（会先自动备份）。',
+      preview.state === 'local-ahead'
+        ? '本机有尚未同步的改动，应用远端会覆盖它们（会先自动备份）。只想上传本机请点「推送本机」。'
+        : preview.state === 'never-synced'
+          ? '这台机器从未同步过，应用远端快照会覆盖本地配置（会先自动备份）。'
+          : '本地和远端都改过，直接应用会丢掉本地改动（会先自动备份）。',
       { state: preview.state, diff: preview.diff },
     )
   }
@@ -761,11 +827,19 @@ async function applyRemote(ctx, { force = false } = {}) {
 }
 
 /** Import one exported file (a friend's config, or a copy taken elsewhere). */
-async function importFile(ctx, { content, fileName, apply = false, force = false }) {
+async function importFile(ctx, { content, fileName, apply = false, force = false, acknowledgeRisk = false, expectedLocalDigest } = {}) {
   const preview = await previewFile(ctx, content, fileName)
   if (apply !== true) {
     delete preview.snapshot
     return preview
+  }
+  if (typeof expectedLocalDigest === 'string' && expectedLocalDigest !== preview.local.digest) {
+    throw new SyncError('stale-preview', '本地配置在预览之后发生了变化，请重新预览再导入。', { expectedLocalDigest })
+  }
+  if (preview.kind === 'snapshot' && preview.requiresAck === true && acknowledgeRisk !== true) {
+    throw new SyncError('risk-unacknowledged', '这份完整迁移文件带有 cordis.patch.yml（可能含启动时执行的 !!js），需要先确认风险再导入。', {
+      state: preview.state,
+    })
   }
   if (!force && preview.requiresForce) {
     throw new SyncError(
@@ -794,6 +868,7 @@ async function importFile(ctx, { content, fileName, apply = false, force = false
       requiredEnv: [],
       manualPrompt: promptForFailures(failed),
       restartRequired: installed.length > 0,
+      restartReason: installed.length > 0 ? 'plugins-installed' : null,
     }
   }
   const result = await writeSnapshotToProfile(ctx, { snapshot: preview.snapshot, missing: preview.missing })
@@ -811,7 +886,7 @@ async function importFile(ctx, { content, fileName, apply = false, force = false
  */
 async function exportSnapshot(ctx, { tier, includePatch } = {}) {
   const normalized =
-    typeof tier === 'string' && EXPORT_TIERS.includes(tier) ? tier : includePatch === false ? 'team' : 'full'
+    typeof tier === 'string' && EXPORT_TIERS.includes(tier) ? tier : includePatch === false ? 'team' : includePatch === true ? 'full' : 'team'
   const context = await contextOf(ctx)
   const snapshot = await localSnapshot(context)
   // Local date, not UTC: an evening export in CST must not be dated yesterday.
@@ -820,16 +895,21 @@ async function exportSnapshot(ctx, { tier, includePatch } = {}) {
 
   if (normalized === 'public') {
     const plugins = snapshot.bundles
-      .filter((bundle) => typeof bundle.name === 'string' && typeof bundle.version === 'string' && bundle.version !== '')
-      .map((bundle) => ({ name: bundle.name, version: bundle.version }))
+      .filter((bundle) => typeof bundle.name === 'string' && bundle.name !== '')
+      .map((bundle) => ({
+        name: bundle.name,
+        version: isRegistryVersion(bundle.version) ? bundle.version.trim() : null,
+      }))
     const markdown = [
       `## DSH 插件清单（${stamp}）`,
       '',
       `共 ${plugins.length} 个插件：`,
       '',
-      ...plugins.map((plugin) => `- \`${plugin.name}@${plugin.version}\``),
+      ...plugins.map((plugin) =>
+        plugin.version === null ? `- \`${plugin.name}\`（非 registry 版本，不自动安装）` : `- \`${plugin.name}@${plugin.version}\``,
+      ),
       '',
-      '> 导入方式：安装 dsh-profile-sync 插件后，在「配置同步 → 分享与导入」选择这份 JSON 文件导入，会自动安装本机缺少的插件。',
+      '> 导入方式：安装 dsh-profile-sync 插件后，在「配置同步 → 分享与导入」选择这份 JSON 文件导入，会自动安装本机缺少的 registry 版本插件。',
     ].join('\n')
     return {
       filename: `dsh-profile-plugins-${stamp}.json`,
@@ -837,19 +917,28 @@ async function exportSnapshot(ctx, { tier, includePatch } = {}) {
       markdown,
       files: [],
       bundles: plugins.length,
+      plugins,
       tier: 'public',
+      ...(plugins.length === 0 ? { warning: '这份公开清单里没有插件' } : {}),
     }
   }
 
   if (normalized === 'team') {
     // Sharing with a teammate usually means "my plugin list", not "my provider
     // setup": dropping the patch layer keeps their models and keys untouched.
+    // Device id/name are stripped by default too.
     delete snapshot.files['cordis.patch.yml']
+    if (snapshot.device && typeof snapshot.device === 'object') {
+      snapshot.device = snapshot.device.platform ? { platform: snapshot.device.platform } : {}
+    }
     snapshot.digest = digestOf(Object.fromEntries(Object.entries(snapshot.files).map(([name, entry]) => [name, entry.content])))
   }
 
   return {
-    filename: `dsh-profile-${device}-${stamp}${normalized === 'team' ? '-team' : ''}.json`,
+    filename:
+      normalized === 'team'
+        ? `dsh-profile-team-${stamp}.json`
+        : `dsh-profile-${device}-${stamp}.json`,
     content: `${JSON.stringify(exportEnvelope(snapshot, normalized), null, 2)}\n`,
     files: Object.keys(snapshot.files),
     bundles: snapshot.bundles.length,
@@ -859,22 +948,47 @@ async function exportSnapshot(ctx, { tier, includePatch } = {}) {
 
 /** Update settings (and the secret when one was supplied). */
 async function updateSettings(ctx, patch) {
-  const settings = await writeSettings(patch)
+  const nextPatch = { ...patch }
+  if (typeof patch.serverUrl === 'string') {
+    const trimmed = patch.serverUrl.trim()
+    if (trimmed !== '') {
+      let parsed
+      try {
+        parsed = new URL(trimmed)
+      } catch {
+        throw new SyncError('invalid-url', '同步服务地址不是合法的 URL（需要 http:// 或 https://）')
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new SyncError('invalid-url', '同步服务地址只支持 http:// 或 https://')
+      }
+    }
+    nextPatch.serverUrl = trimmed
+  }
+  if (typeof patch.syncKey === 'string' && patch.syncKey.trim() !== '' && patch.syncKey.trim().length < MIN_SYNC_KEY_LENGTH) {
+    throw new SyncError('weak-key', `同步密钥太短，至少 ${MIN_SYNC_KEY_LENGTH} 个字符（建议直接点「生成」）`)
+  }
+  const settings = await writeSettings(nextPatch)
   if (typeof patch.syncKey === 'string') await writeSyncKey(ctx, patch.syncKey.trim())
   return {
     serverUrl: settings.serverUrl,
     deviceName: settings.deviceName,
-    namespaceOverride: settings.namespaceOverride,
     mode: resolveMode(settings),
     hasKey: (await readSyncKey(ctx)) !== '',
   }
 }
 
 /** Ping the sync service without touching the snapshot. */
-async function testConnection(ctx) {
+async function testConnection(ctx, { serverUrl } = {}) {
   const context = await contextOf(ctx)
-  const base = context.settings.serverUrl.replace(/\/+$/, '')
+  const candidate = typeof serverUrl === 'string' && serverUrl.trim() !== '' ? serverUrl.trim() : context.settings.serverUrl
+  const base = candidate.replace(/\/+$/, '')
   if (base === '') throw new SyncError('not-configured', '还没有填写同步服务地址')
+  try {
+    const parsed = new URL(base)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('protocol')
+  } catch {
+    throw new SyncError('invalid-url', '同步服务地址不是合法的 URL（需要 http:// 或 https://）')
+  }
   let response
   try {
     response = await fetch(`${base}/health`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
@@ -885,14 +999,31 @@ async function testConnection(ctx) {
   if (!response.ok || payload?.ok !== true) {
     throw new SyncError('bad-response', `同步服务响应异常（HTTP ${response.status}）`)
   }
-  if (context.syncKey === '') return { ok: true, service: payload.service, namespace: null }
-  const answer = await callRemote({
-    settings: context.settings,
-    accountId: context.accountId,
-    syncKey: context.syncKey,
-    endpoint: '/v1/status',
-  })
-  return { ok: true, service: payload.service, namespace: context.namespace, remoteExists: answer.exists }
+  const effective = { ...context.settings, serverUrl: candidate }
+  if (context.syncKey === '') {
+    return { ok: true, service: payload.service, reachable: true, hasKey: false, remoteExists: null }
+  }
+  try {
+    const answer = await callRemote({
+      settings: effective,
+      accountId: context.accountId,
+      syncKey: context.syncKey,
+      endpoint: '/v1/status',
+    })
+    return {
+      ok: true,
+      service: payload.service,
+      reachable: true,
+      hasKey: true,
+      namespace: context.namespace,
+      remoteExists: answer.exists,
+    }
+  } catch (error) {
+    if (error instanceof SyncError && error.code === 'unauthorized') {
+      throw new SyncError('unauthorized', '服务可达，但同步密钥或账号不匹配，请检查密钥。')
+    }
+    throw error
+  }
 }
 
 // ── HTTP routes for the settings panel ───────────────────────────────────────
@@ -906,12 +1037,14 @@ function jsonResponse(res, status, body) {
   res.end(text)
 }
 
+const PANEL_BODY_LIMIT = 2 * 1024 * 1024
+
 async function readRequestBody(req) {
   const chunks = []
   let size = 0
   for await (const chunk of req) {
     size += chunk.length
-    if (size > 256 * 1024) throw new SyncError('too-large', '请求体过大')
+    if (size > PANEL_BODY_LIMIT) throw new SyncError('too-large', `请求体超过 ${PANEL_BODY_LIMIT} 字节上限`)
     chunks.push(chunk)
   }
   if (chunks.length === 0) return {}
@@ -929,13 +1062,12 @@ function routeTable(ctx) {
       const next = await updateSettings(ctx, {
         serverUrl: typeof body.serverUrl === 'string' ? body.serverUrl : undefined,
         syncKey: typeof body.syncKey === 'string' ? body.syncKey : undefined,
-        namespaceOverride: typeof body.namespaceOverride === 'string' ? body.namespaceOverride : undefined,
         deviceName: typeof body.deviceName === 'string' ? body.deviceName : undefined,
         mode: typeof body.mode === 'string' ? body.mode : undefined,
       })
       return { ...next, status: await readStatus(ctx) }
     },
-    test: async () => testConnection(ctx),
+    test: async (body) => testConnection(ctx, { serverUrl: typeof body.serverUrl === 'string' ? body.serverUrl : undefined }),
     keygen: async () => {
       const key = randomBytes(24).toString('base64url')
       await writeSyncKey(ctx, key)
@@ -944,7 +1076,10 @@ function routeTable(ctx) {
     push: async (body) => pushProfile(ctx, { force: body.force === true }),
     pull: async (body) => {
       if (body.apply === true) {
-        const result = await applyRemote(ctx, { force: body.force === true })
+        const result = await applyRemote(ctx, {
+          force: body.force === true,
+          expectedLocalDigest: typeof body.expectedLocalDigest === 'string' ? body.expectedLocalDigest : undefined,
+        })
         return { ...result, status: await readStatus(ctx) }
       }
       const preview = await previewRemote(ctx)
@@ -954,7 +1089,7 @@ function routeTable(ctx) {
     export: async (body) =>
       exportSnapshot(ctx, {
         tier: typeof body.tier === 'string' ? body.tier : undefined,
-        includePatch: body.includePatch !== false,
+        includePatch: typeof body.includePatch === 'boolean' ? body.includePatch : undefined,
       }),
     import: async (body) =>
       importFile(ctx, {
@@ -962,7 +1097,25 @@ function routeTable(ctx) {
         fileName: typeof body.fileName === 'string' ? body.fileName : '',
         apply: body.apply === true,
         force: body.force === true,
+        acknowledgeRisk: body.acknowledgeRisk === true,
+        expectedLocalDigest: typeof body.expectedLocalDigest === 'string' ? body.expectedLocalDigest : undefined,
       }),
+    restore: async (body) => {
+      const id = typeof body.id === 'string' ? body.id : ''
+      const backupRoot = join(stateDir(), 'backups')
+      if (!/^[A-Za-z0-9._-]+$/.test(id) || id.includes('..')) {
+        throw new SyncError('invalid-backup-id', '备份 ID 不合法')
+      }
+      const backupPath = await backupProfileFiles(profileDir(), backupRoot)
+      try {
+        const restored = await restoreBackup({ profileDir: profileDir(), backupRoot, id })
+        return { ok: true, restored, backupPath, status: await readStatus(ctx) }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        if (message === 'backup-not-found') throw new SyncError('backup-not-found', '找不到这份备份')
+        throw error
+      }
+    },
   }
 }
 
@@ -1029,7 +1182,10 @@ function makeTrustCheck(ctx, connection) {
 
     // The Desktop shell serves the page from `dsh-app://app` and forwards the
     // request to the Host; a web page cannot forge that scheme as its Origin.
-    if (originUrl !== undefined && originUrl.protocol === 'dsh-app:') return { ok: true }
+    if (originUrl !== undefined && originUrl.protocol === 'dsh-app:') {
+      if (hostAllowed(hostHeader, extraHosts) || bareHost(hostHeader) === 'app') return { ok: true }
+      return { ok: false, reason: `host not allowed: ${hostHeader}` }
+    }
 
     if (originUrl === undefined) {
       // The Desktop shell's forwarded GET may carry `Host: app`; it can only
@@ -1059,16 +1215,21 @@ function bareHost(value) {
     .toLowerCase()
 }
 
-/** Loopback, private LAN ranges and mDNS names, plus hosts the server advertises. */
+/** Loopback, private LAN ranges and hosts the server advertises (exact IPs only). */
 function hostAllowed(hostHeader, extraHosts) {
   const host = bareHost(hostHeader)
   if (host === '') return false
-  if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '0.0.0.0') return true
-  if (/^127\./.test(host)) return true
-  if (/^10\./.test(host)) return true
-  if (/^192\.168\./.test(host)) return true
-  if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true
-  if (host.endsWith('.local')) return true
+  if (host === 'localhost' || host === '0.0.0.0') return true
+  const family = isIP(host)
+  if (family === 4) {
+    const [a, b] = host.split('.').map(Number)
+    if (a === 127) return true
+    if (a === 10) return true
+    if (a === 192 && b === 168) return true
+    if (a === 172 && b >= 16 && b <= 31) return true
+    return false
+  }
+  if (family === 6) return host === '::1'
   return extraHosts.has(host)
 }
 
@@ -1128,7 +1289,7 @@ function registerRoutes(ctx, logger) {
         logger.error('%s: %s', PACKAGE, error)
         jsonResponse(res, 500, {
           ok: false,
-          error: { code: 'internal', message: error instanceof Error ? error.message : String(error) },
+          error: { code: 'internal', message: '内部错误，请查看 DSH 日志' },
         })
       }
     },
@@ -1146,18 +1307,22 @@ function profileSyncTool(ctx) {
   return {
     name: 'profile_sync',
     description:
-      '在 DSH 配置同步服务与本机 profile 之间同步配置、插件清单与 provider 设置。status 只读；push 上传本机；pull 预览远端差异；apply 应用远端（先自动备份，必要时需要 force）。',
+      '在 DSH 配置同步服务与本机 profile 之间同步配置、插件清单与 provider 设置。status 只读；push 上传本机；pull 预览远端差异；apply 应用远端（先自动备份，必要时需要 force）；restore 回滚到某份本地备份（backupId）。',
     parameters: {
       type: 'object',
       properties: {
         action: {
           type: 'string',
-          enum: ['status', 'push', 'pull', 'apply'],
-          description: 'status 查看状态；push 上传本机；pull 预览远端；apply 应用远端',
+          enum: ['status', 'push', 'pull', 'apply', 'restore'],
+          description: 'status 查看状态；push 上传本机；pull 预览远端；apply 应用远端；restore 回滚到指定本地备份',
         },
         force: {
           type: 'boolean',
-          description: '首次同步或两端都改过时，确认覆盖（apply/push 才用得到）',
+          description: '首次同步、本机有改动或两端都改过时，确认覆盖（apply/push 才用得到）',
+        },
+        backupId: {
+          type: 'string',
+          description: 'restore 使用的备份目录名（来自 status 的 backups[].id）',
         },
       },
       required: ['action'],
@@ -1178,7 +1343,21 @@ function profileSyncTool(ctx) {
         return preview
       }
       if (action === 'apply') return await applyRemote(ctx, { force })
-      throw new SyncError('bad-action', `未知操作 ${action}，可用：status / push / pull / apply`)
+      if (action === 'restore') {
+        const id = typeof args?.backupId === 'string' ? args.backupId : ''
+        const backupRoot = join(stateDir(), 'backups')
+        const backupPath = await backupProfileFiles(profileDir(), backupRoot)
+        try {
+          const restored = await restoreBackup({ profileDir: profileDir(), backupRoot, id })
+          return { ok: true, restored, backupPath }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          if (message === 'invalid-backup-id') throw new SyncError('invalid-backup-id', '备份 ID 不合法')
+          if (message === 'backup-not-found') throw new SyncError('backup-not-found', '找不到这份备份')
+          throw error
+        }
+      }
+      throw new SyncError('bad-action', `未知操作 ${action}，可用：status / push / pull / apply / restore`)
     },
   }
 }

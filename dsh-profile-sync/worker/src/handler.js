@@ -15,6 +15,7 @@
 export const SCHEMA = 1
 export const MAX_BODY_BYTES = 2 * 1024 * 1024
 export const MAX_REVISIONS = 20
+const SYNCED_FILES = ['package.json', 'cordis.patch.yml', 'pnpm-workspace.yaml']
 
 const NS_PREFIX = 'dsh-profile-sync:v1:'
 
@@ -110,14 +111,26 @@ export function describeSnapshot(record) {
  * its shape, because the namespace already proves who wrote it.
  */
 function validateSnapshot(snapshot) {
-  if (snapshot === null || typeof snapshot !== 'object') return 'snapshot must be an object'
+  if (snapshot === null || typeof snapshot !== 'object' || Array.isArray(snapshot)) return 'snapshot must be an object'
   if (snapshot.schema !== SCHEMA) return `snapshot.schema must be ${SCHEMA}`
-  if (typeof snapshot.digest !== 'string' || snapshot.digest.length === 0) return 'snapshot.digest is required'
-  if (snapshot.files === null || typeof snapshot.files !== 'object') return 'snapshot.files must be an object'
-  for (const [name, entry] of Object.entries(snapshot.files)) {
-    if (entry === null || typeof entry !== 'object') return `snapshot.files.${name} must be an object`
+  if (typeof snapshot.digest !== 'string' || !/^[0-9a-f]{64}$/.test(snapshot.digest)) {
+    return 'snapshot.digest must be a 64-hex sha256'
+  }
+  if (snapshot.files === null || typeof snapshot.files !== 'object' || Array.isArray(snapshot.files)) {
+    return 'snapshot.files must be an object'
+  }
+  const names = Object.keys(snapshot.files)
+  if (names.length === 0) return 'snapshot.files must not be empty'
+  for (const name of names) {
+    if (!SYNCED_FILES.includes(name)) return `snapshot.files.${name} is not a synced file`
+    const entry = snapshot.files[name]
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
+      return `snapshot.files.${name} must be an object`
+    }
     if (typeof entry.content !== 'string') return `snapshot.files.${name}.content must be a string`
-    if (typeof entry.sha256 !== 'string') return `snapshot.files.${name}.sha256 must be a string`
+    if (typeof entry.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(entry.sha256)) {
+      return `snapshot.files.${name}.sha256 must be a 64-hex sha256`
+    }
   }
   return undefined
 }
@@ -127,6 +140,27 @@ function validateSnapshot(snapshot) {
  * @param {{get(key: string): Promise<string|null>, put(key: string, value: string, options?: object): Promise<void>, delete(key: string): Promise<void>, list?(prefix: string): Promise<string[]>}} kv
  */
 export function createHandler(kv) {
+  // Serialize writes per namespace inside this process/isolate. Cloudflare KV
+  // has no cross-isolate CAS, so this is best-effort there; the local server
+  // gets real serialization.
+  const writeLocks = new Map()
+  async function withNamespaceLock(ns, operation) {
+    const previous = writeLocks.get(ns) ?? Promise.resolve()
+    let release
+    const current = new Promise((resolve) => {
+      release = resolve
+    })
+    const queued = previous.then(() => current)
+    writeLocks.set(ns, queued)
+    await previous.catch(() => {})
+    try {
+      return await operation()
+    } finally {
+      release()
+      if (writeLocks.get(ns) === queued) writeLocks.delete(ns)
+    }
+  }
+
   async function readRecord(ns) {
     const raw = await kv.get(`snap:${ns}`)
     if (raw === null || raw === undefined) return null
@@ -185,28 +219,39 @@ export function createHandler(kv) {
       const problem = validateSnapshot(body.snapshot)
       if (problem !== undefined) return fail(400, 'bad-snapshot', problem)
       const baseRevision = Number.isInteger(body.baseRevision) ? body.baseRevision : -1
-      const current = await readRecord(ns)
-      const currentRevision = current === null ? 0 : current.revision
-      if (baseRevision !== currentRevision) {
-        return json(409, {
-          ok: false,
-          error: { code: 'conflict', message: 'the stored snapshot changed since this push started' },
-          revision: currentRevision,
-        })
-      }
-      const revision = currentRevision + 1
-      const record = {
-        revision,
-        updatedAt: new Date().toISOString(),
-        snapshot: body.snapshot,
-      }
-      await kv.put(`snap:${ns}`, JSON.stringify(record))
-      await kv.put(`hist:${ns}:${String(revision).padStart(6, '0')}`, JSON.stringify(record))
-      if (typeof kv.list === 'function') {
-        const keys = (await kv.list(`hist:${ns}:`)).sort()
-        for (const key of keys.slice(0, Math.max(0, keys.length - MAX_REVISIONS))) await kv.delete(key)
-      }
-      return json(200, { ok: true, revision, updatedAt: record.updatedAt })
+      return withNamespaceLock(ns, async () => {
+        const current = await readRecord(ns)
+        const currentRevision = current === null ? 0 : current.revision
+        if (baseRevision !== currentRevision) {
+          return json(409, {
+            ok: false,
+            error: {
+              code: 'conflict',
+              message: 'the stored snapshot changed since this push started',
+              revision: currentRevision,
+              digest: current?.snapshot?.digest,
+              device: current?.snapshot?.device,
+              updatedAt: current?.updatedAt,
+            },
+          })
+        }
+        const revision = currentRevision + 1
+        const record = {
+          revision,
+          updatedAt: new Date().toISOString(),
+          snapshot: body.snapshot,
+        }
+        await kv.put(`snap:${ns}`, JSON.stringify(record))
+        // Unique history key: a lost concurrent write can never overwrite the
+        // history entry of another revision/digest.
+        const digest = String(body.snapshot.digest ?? '').slice(0, 12)
+        await kv.put(`hist:${ns}:${String(revision).padStart(6, '0')}:${digest}`, JSON.stringify(record))
+        if (typeof kv.list === 'function') {
+          const keys = (await kv.list(`hist:${ns}:`)).sort()
+          for (const key of keys.slice(0, Math.max(0, keys.length - MAX_REVISIONS))) await kv.delete(key)
+        }
+        return json(200, { ok: true, revision, updatedAt: record.updatedAt })
+      })
     }
 
     if (path === '/v1/history' && request.method === 'GET') {
@@ -228,7 +273,12 @@ export function createHandler(kv) {
     }
 
     if (path === '/v1/snapshot' && request.method === 'DELETE') {
-      await kv.delete(`snap:${ns}`)
+      await withNamespaceLock(ns, async () => {
+        await kv.delete(`snap:${ns}`)
+        if (typeof kv.list === 'function') {
+          for (const key of await kv.list(`hist:${ns}:`)) await kv.delete(key)
+        }
+      })
       return json(200, { ok: true })
     }
 

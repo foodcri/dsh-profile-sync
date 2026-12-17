@@ -16,34 +16,52 @@ window.__ModuleLoader__.load({
         summary: '按 DeepSeek 账号同步插件和配置',
         title: '配置同步',
         intro: '把这台电脑的 profile 配置（插件清单、cordis.patch.yml、provider 设置）同步到你的同步服务，另一台电脑登录同一个账号后即可取回。会话记录、插件数据和 API Key 不在同步范围内。',
+        fileIntro: '文件方式：不连接服务器，也不需要登录账号。把配置导出成文件发给另一台电脑，在那台电脑导入即可。只包含 package.json、cordis.patch.yml、pnpm-workspace.yaml；会话记录、插件数据和 API Key 不在文件里。',
         modeSection: '使用方式（三选一）',
-        modeHint: '三种方式同步的是同一组文件，只是传输方式不同，随时可以切换。',
+        modeHint: '三种方式同步的是同一组文件，只是传输方式不同，随时可以切换。不确定选哪个？只搬一次配置 → 文件方式。',
+        recommended: '推荐第一次使用',
+        currentBadge: '✓ 当前',
         modeFile: '① 文件方式',
         modeLan: '② 自建服务',
         modeManaged: '③ 托管服务',
         modeFileTag: '0 元 · 不用服务器',
         modeLanTag: '0 元 · 要一台常开电脑',
         modeManagedTag: '约 ¥40/年 · 随时可用',
+        fileModeTag: '文件方式',
         fileGuide: '导出配置文件发给另一台电脑（或朋友），在那台电脑上导入。完全不需要服务器和域名，适合偶尔搬配置、分享给朋友。',
         lanGuide: '找一台常开的电脑（NAS、软路由、旧笔记本都行）跑一个小服务，两台电脑填同一个地址即可双向同步。',
-        lanNote: '那台机器关机时同步不可用；同一局域网直接用内网 IP，跨网络需要 Tailscale / ZeroTier 这类虚拟局域网。',
+        lanNote: '那台机器关机时同步不可用；同一局域网直接用内网 IP，跨网络需要 Tailscale / ZeroTier 这类虚拟局域网。HTTP 明文会暴露同步密钥，不可信网络请配 HTTPS。',
         managedGuide: '把服务部署到 Cloudflare Workers 或一台云服务器，再绑域名。好处是不用管哪台机器开着。',
         managedNote: '国内网络下 *.workers.dev 常被 DNS 污染，建议绑自己的域名；或者用国内轻量云 + HTTPS 反代。',
         modeCommands: '在那台机器上执行：',
-        lanCommands: '# 1) 在一台常开的电脑上（装过 DSH 就有 Node）\nnode "<插件目录>\\worker\\dev-server.js" --port 8787 --data "<数据目录>"\n\n# 2) 查这台机器的内网 IP（Windows）\nipconfig\n\n# 3) 在下面「服务地址」填 http://<那个IP>:8787',
-        managedCommands: '# Cloudflare Workers\ncd "<插件目录>\\worker"\nnpx wrangler login\nnpx wrangler kv namespace create DSH_PROFILE_SYNC\n# 把返回的 id 填进 wrangler.toml\nnpx wrangler deploy\n# 再到 Cloudflare 后台绑一个自定义域名，例如 sync.example.com\n\n# 或者任意 VPS（自己加 HTTPS 反代）\nnode worker/dev-server.js --port 8787 --data /var/lib/dsh-profile-sync',
+        lanCommands: '# 1) 在一台常开的电脑上（装过 DSH 就有 Node）\nnode "<插件目录>/worker/dev-server.js" --host 0.0.0.0 --port 8787 --data "<数据目录>"\n\n# 2) 查这台机器的内网 IP\nWindows: ipconfig    macOS: ipconfig getifaddr en0    Linux: hostname -I\n\n# 3) 在下面「服务地址」填 http://<那个IP>:8787\n# 提示：HTTP 明文会暴露同步密钥，跨网络请配 HTTPS 或 Tailscale',
+        managedCommands: '# Cloudflare Workers\ncd "<插件目录>/worker"\nnpx wrangler login\nnpx wrangler kv namespace create DSH_PROFILE_SYNC\n# 把返回的 id 填进 wrangler.toml\nnpx wrangler deploy\n# 再到 Cloudflare 后台绑一个自定义域名，例如 sync.example.com\n\n# 或者任意 VPS（自己加 HTTPS 反代）\nnode worker/dev-server.js --port 8787 --data /var/lib/dsh-profile-sync',
         copyCommand: '复制命令',
         commandCopied: '命令已复制',
+        fileNote: '文件方式不连接服务器：导出/导入都在下方的「分享与导入」里完成。',
         fileModeActions: '导出 / 导入在下面的「分享与导入」里。',
         serverSection: '同步服务',
         serverUrl: '服务地址',
         serverUrlHint: '例如 https://dsh-profile-sync.example.workers.dev',
         syncKey: '同步密钥',
-        syncKeyHint: '两台电脑必须填同一个密钥；保存后不再显示',
+        syncKeyHint: '两台电脑必须填同一个密钥；生成后立即生效，只显示这一次',
         generate: '生成',
+        regenerate: '重新生成',
+        keyReady: '新密钥已立即保存到本机凭据库（只显示这一次，请先复制）；还需要「保存设置」保存服务地址。',
+        keySaved: '密钥已保存（不显示）',
+        keyCopy: '复制密钥',
+        keyCopied: '密钥已复制',
+        keyClose: '我已复制，关闭',
+        pairingCopy: '复制配对信息',
+        pairingCopied: '配对信息已复制（含密钥，请走可信渠道）',
+        pairingPaste: '粘贴配对信息',
+        pairingPasteHint: '把另一台电脑生成的配对文本粘贴到这里，自动填写地址、密钥与方式：',
+        pairingApply: '读取并保存配对信息',
+        pairingPasted: '已读取配对信息并保存设置。',
+        pairingInvalid: '配对信息格式不对，需要包含 url= 和 key= 两行。',
+        confirmRegenKey: '重新生成会替换现有密钥并切换到新的命名空间：旧远端快照不会迁移，其他电脑都需要改用新密钥。继续？',
+        confirmRegenKeyButton: '确认重新生成',
         deviceName: '这台机器的名字',
-        namespace: '命名空间',
-        namespaceHint: '留空表示按账号自动生成',
         save: '保存设置',
         test: '测试连接',
         accountSection: '当前状态',
@@ -61,17 +79,35 @@ window.__ModuleLoader__.load({
         diverged: '两端都改过',
         emptyState: '空',
         lastSync: '上次同步',
+        profileLine: '当前 profile',
+        refresh: '刷新',
+        refreshHint: '手动刷新状态（远端不可达时会提示）',
+        hintEmpty: '尚未同步 · 下一步：推送本机',
+        hintNeverSynced: '这台电脑从未同步 · 下一步：先预览，再确认应用',
+        hintLocalAhead: '本地有改动 · 下一步：推送本机（应用远端会先要求确认）',
+        hintRemoteAhead: '远端有更新 · 下一步：应用远端（先自动备份）',
+        hintDiverged: '两端都改过 · 先看差异，再选用本地还是远端',
+        hintInSync: '本地与远端一致 · 无需操作',
+        hintFile: '文件方式 · 不连接服务器，也不需要登录账号',
+        hintRemoteError: '远端不可达 · 检查地址/网络后点刷新',
+        hintRemoteEmpty: '远端没有快照（可能换了密钥或地址）· 确认后推送本机',
         confirmSection: '确认',
-        confirmOverwrite: '这会用远端快照覆盖本地配置（先自动备份到 ~/.dsh/dsh-profile-sync/backups）。',
-        confirmApply: '确认覆盖并应用',
+        confirmPushBody: '远端已有一份快照（版本 {revision}）。继续会用本机配置覆盖远端；本机文件不会改动，也不会在本地生成备份。远端旧版本保留在服务端历史中（最近 20 版）。',
+        confirmPushButton: '确认覆盖远端并推送',
+        confirmApplyBody: '将用远端快照覆盖本机这 3 个文件（package.json / cordis.patch.yml / pnpm-workspace.yaml），先自动备份到 ~/.dsh/dsh-profile-sync/backups。会话记录、插件数据与 API Key 不在快照内。',
+        confirmApplyLocalAhead: '本机有尚未同步的改动；应用远端会覆盖它们（会先自动备份）。只想上传本机请点「推送本机」。',
+        confirmApplyRemoteAhead: '将用远端快照覆盖本机这 3 个文件（先自动备份）；本机没有未同步改动。',
+        confirmApplyButton: '确认覆盖本地并应用',
+        confirmExportBody: '完整迁移包含 cordis.patch.yml（可能含启动时执行的 !!js 表达式、手写密钥）以及设备名、profile 信息，只应发给你自己的另一台电脑。继续导出？',
+        confirmExportButton: '确认导出完整迁移',
         cancel: '取消',
         actionsSection: '操作',
         push: '推送本机',
         preview: '预览远端',
         apply: '应用远端',
-        pushHint: '把本机当前配置上传，覆盖远端快照',
+        pushHint: '把本机当前配置上传，覆盖远端快照（本机不变、无本地备份）',
         previewHint: '只读取远端并列出差异，不写本地',
-        applyHint: '按远端快照写回本机，并安装缺少的插件',
+        applyHint: '按远端快照写回本机，并安装缺少的插件（先自动备份）',
         busy: '处理中…',
         resultSection: '最近结果',
         notConfigured: '还没有配置同步服务。',
@@ -82,17 +118,16 @@ window.__ModuleLoader__.load({
         previewClean: '本地与远端一致，没有差异。',
         inSync: '本地与远端一致。',
         restart: '需要重启 DSH 才能让新装的插件生效。',
+        restartPlugins: '已安装新插件，需要重启 DSH 后生效。',
+        restartManifest: '插件清单/依赖已变化，需要重启 DSH 后生效。',
+        restartConfig: '配置已写入；重启 DSH 后生效。',
+        noChanges: '本地已是最新，没有写入文件。',
         installed: '已安装插件：{list}',
         failedBundles: '安装失败：{list}',
-        keyOnce: '新密钥（只显示这一次，请复制到另一台电脑）：',
-        copy: '复制',
-        copied: '已复制',
-        testOk: '连接正常。',
-        remoteExists: '远端已有快照',
-        remoteNone: '远端没有快照',
         diffSection: '差异与冲突',
         diffHint: '下面只列出有差异的文件；「两边都改」就是冲突，应用前请点开看清楚。',
-        diffEmpty: '没有差异，或还没拉到远端。',
+        diffEmpty: '暂无差异。点「预览远端」查看与远端的差异。',
+        diffEmptyFile: '暂无差异（文件方式不连接远端）。',
         diffLoading: '正在对比…',
         showDiff: '看差异',
         hideDiff: '收起',
@@ -113,79 +148,120 @@ window.__ModuleLoader__.load({
         noMissing: '没有需要手动安装的插件。',
         conflictWarn: '本地和远端都改过这些文件，直接应用会丢掉本地改动：{list}',
         shareSection: '分享与导入',
-        shareIntro: '导出分三档：换电脑迁移用「完整迁移」，给队友用「团队分享」，公开发到网上用「公开清单」。都不含 API Key。',
+        shareIntro: '导出分三档：换自己另一台电脑用「完整迁移」，给队友用「团队分享」，公开发到网上用「公开清单」。都不含存放在 DSH 凭据库里的 API Key；直接写进 cordis.patch.yml 的手写密钥会随完整迁移文件外传。',
         exportTier: '导出内容',
-        tierFull: '① 完整迁移',
-        tierTeam: '② 团队分享',
-        tierPublic: '③ 公开清单',
-        tierFullHint: '三个配置文件都带上（含 provider / 模型设置、本机配置），换自己另一台电脑时用。',
-        tierTeamHint: '插件清单 + 依赖 + pnpm 工作区，不带 cordis.patch.yml；队友保留自己的模型配置、API Key，以及界面/插件偏好设置。',
-        tierPublicHint: '只有插件名和版本号，不含任何配置、设备名或 profile 信息；可以导出 JSON 或复制可读的 Markdown 清单发到网上/群里。',
+        tierFull: '完整迁移',
+        tierTeam: '团队分享',
+        tierPublic: '公开清单',
+        tierFullHint: '三个配置文件都带上（含 provider/模型设置、设备名、profile 名与本机配置）。只用于自己的另一台电脑，不要发给别人。',
+        tierTeamHint: '插件清单 + 依赖 + pnpm 工作区，不带 cordis.patch.yml；默认去掉设备名与设备 ID，但仍含 profile 名和依赖里的本机路径。队友保留自己的模型配置、API Key 与界面偏好。',
+        tierPublicHint: '只有插件名和 registry 版本号（非 registry 版本只保留名字，不带路径），不含配置、设备名或 profile 信息；可以导出 JSON 或复制可读 Markdown 清单。',
         exportFile: '导出配置文件',
         exportCopy: '复制配置内容',
         exportMarkdown: '复制可读清单',
         markdownCopied: '可读清单已复制到剪贴板。',
+        downloadMarkdown: '下载可读清单 (.md)',
+        markdownDownloaded: '已下载可读清单 {name}。',
         requiredEnvLine: '导入后请在「设置 → 模型」里补上这些凭据（API Key 不随文件走）：{list}',
         exportDone: '已导出 {name}（{tier}：{detail}）。',
         exportDetailFull: '{files} 个文件 · {bundles} 个插件',
         exportDetailTeam: '{files} 个文件（不含 provider 设置）· {bundles} 个插件',
-        exportDetailPublic: '{bundles} 个插件，仅名称与版本',
+        exportDetailPublic: '{bundles} 个插件，仅名称与 registry 版本',
         tierLabel: '内容等级',
         tierNameFull: '完整迁移',
         tierNameTeam: '团队分享',
         tierNamePublic: '公开清单',
         pluginListPreview: '公开插件清单（{count} 个插件）',
-        pluginListHint: '导入公开清单不会用快照覆盖你的配置，只为清单里缺少的插件执行安装（插件安装会更新插件清单与依赖）。',
+        pluginListHint: '导入公开清单不会用快照覆盖你的配置，只为清单里缺少的插件执行安装（插件安装会更新插件清单与依赖）。只导入你信任的清单。',
         importConfirmPlugins: '安装缺少的插件',
         importedPlugins: '已处理公开清单 {name}：安装 {count} 个插件（已先备份到 {backup}）。',
         importNoChangePlugins: '清单里的插件本机都已安装，无需导入。',
         importTeamHint: '这份文件是「团队分享」档：不含 cordis.patch.yml，你本地的该文件会保持不动。',
+        importFullHint: '这是「完整迁移」档：会用对方的 cordis.patch.yml 替换你的模型/provider、插件设置与界面偏好。补丁文件可能包含启动时执行的 !!js 表达式；只导入你自己的另一台电脑或完全信任的人导出的文件。',
+        riskAck: '我已了解风险：这份快照来自可信来源，且会替换本机的 provider/模型/插件设置',
+        importSummary: '影响摘要：写入 {written} 个文件 · 保持 {kept} 个 · 需补 {keys} 项凭据 · 待装插件 {plugins} 个',
         exportCopied: '配置内容已复制到剪贴板。',
         importPick: '选择文件导入',
         importPaste: '粘贴内容导入',
         importPasteHint: '把朋友发来的配置内容粘贴到这里',
         importPastePlaceholder: '{"format":"dsh-profile-sync", ...}',
+        importPreviewButton: '预览导入内容（尚未写入）',
         importPreviewTitle: '待导入：{name}',
         importFrom: '来源',
-        importConfirm: '确认导入',
+        importConfirm: '确认导入并写入',
         importCancel: '取消',
         importDone: '已导入 {name}；备份在 {backup}。',
         importIgnored: '已忽略不认识的字段：{list}',
         importNoChange: '本地已经是这份配置，无需导入。',
-        importHint: '导入前会先自动备份到 ~/.dsh/dsh-profile-sync/backups。',
+        importHint: '导入前会自动备份这 3 个配置文件到 ~/.dsh/dsh-profile-sync/backups；备份不含插件，恢复备份也不会卸载已安装插件。',
+        backupsSection: '备份与回滚',
+        backupsHint: '每次应用/导入前都会备份这 3 个配置文件（保留最近 20 份）。恢复前会先备份当前状态；备份不含插件，恢复也不会卸载插件。',
+        backupEmpty: '还没有备份。',
+        backupsLine: '这 3 个配置文件中的 {files} 个',
+        restore: '恢复此备份',
+        confirmRestore: '恢复这份备份会用备份里的配置文件覆盖当前配置（会先备份当前状态；已安装插件不会回滚）。继续？',
+        confirmRestoreButton: '确认恢复备份',
+        restored: '已恢复备份 {id}；恢复前状态已备份到 {backup}。',
+        copyFailed: '复制失败，请检查剪贴板权限后重试。',
+        pluginListNonRegistry: '非 registry 版本，不自动安装',
+        keyOnce: '新密钥（只显示这一次）：',
+        copy: '复制',
+        copied: '已复制',
+        testOk: '连接正常。',
+        testNoKey: '服务可达，但还没有设置同步密钥。',
+        remoteExists: '远端已有快照',
+        remoteNone: '远端没有快照',
       },
       en: {
         summary: 'Sync plugins and config through your DeepSeek account',
         title: 'Config sync',
         intro: 'Uploads this profile\'s declarative config (bundle list, cordis.patch.yml, provider settings) to your sync service, so another machine signed into the same account can pull it. Sessions, plugin data and API keys are not synced.',
+        fileIntro: 'File mode: no server and no account login. Export the config to a file, send it to the other machine, and import it there. Only package.json, cordis.patch.yml and pnpm-workspace.yaml travel; sessions, plugin data and API keys stay out.',
         modeSection: 'How to sync (pick one)',
-        modeHint: 'All three move the same files; they differ only in how the bytes travel. Switch anytime.',
+        modeHint: 'All three move the same files; they differ only in how the bytes travel. Switch anytime. Moving config once? Pick File mode.',
+        recommended: 'Recommended for first use',
+        currentBadge: '✓ Current',
         modeFile: '① File',
         modeLan: '② Self-hosted',
         modeManaged: '③ Managed',
         modeFileTag: 'Free · no server',
         modeLanTag: 'Free · needs an always-on PC',
         modeManagedTag: '~$6/yr domain · always reachable',
+        fileModeTag: 'File mode',
         fileGuide: 'Export a config file, send it to the other machine (or a friend), import it there. No server and no domain; best for occasional moves and sharing.',
         lanGuide: 'Run a small service on an always-on machine (NAS, router box, old laptop) and point both machines at it — two-way sync, no cost.',
-        lanNote: 'Sync is unavailable while that machine is off. Same LAN: use the private IP. Across networks: Tailscale / ZeroTier.',
+        lanNote: 'Sync is unavailable while that machine is off. Same LAN: use the private IP. Across networks: Tailscale / ZeroTier. Plain HTTP exposes the sync key; use HTTPS on untrusted networks.',
         managedGuide: 'Deploy to Cloudflare Workers or a small VPS and bind a domain, so neither machine has to stay on.',
         managedNote: 'In mainland networks *.workers.dev is often DNS-poisoned; bind your own domain, or use a domestic VPS with HTTPS.',
         modeCommands: 'Run on that machine:',
-        lanCommands: '# 1) on an always-on machine (DSH ships Node)\nnode "<plugin-dir>/worker/dev-server.js" --port 8787 --data "<data-dir>"\n\n# 2) find this machine\'s private IP (Windows)\nipconfig\n\n# 3) set "Service URL" below to http://<that IP>:8787',
+        lanCommands: '# 1) on an always-on machine (DSH ships Node)\nnode "<plugin-dir>/worker/dev-server.js" --host 0.0.0.0 --port 8787 --data "<data-dir>"\n\n# 2) find this machine\'s private IP\nWindows: ipconfig    macOS: ipconfig getifaddr en0    Linux: hostname -I\n\n# 3) set "Service URL" below to http://<that IP>:8787\n# Plain HTTP exposes the sync key; use HTTPS or Tailscale across untrusted networks',
         managedCommands: '# Cloudflare Workers\ncd "<plugin-dir>/worker"\nnpx wrangler login\nnpx wrangler kv namespace create DSH_PROFILE_SYNC\n# put the returned id into wrangler.toml\nnpx wrangler deploy\n# then bind a custom domain in the Cloudflare dashboard, e.g. sync.example.com\n\n# or any VPS (add your own HTTPS reverse proxy)\nnode worker/dev-server.js --port 8787 --data /var/lib/dsh-profile-sync',
         copyCommand: 'Copy commands',
         commandCopied: 'Commands copied',
+        fileNote: 'File mode does not connect to a server: export and import live in "Share and import" below.',
         fileModeActions: 'Export and import live in "Share and import" below.',
         serverSection: 'Sync service',
         serverUrl: 'Service URL',
         serverUrlHint: 'e.g. https://dsh-profile-sync.example.workers.dev',
         syncKey: 'Sync key',
-        syncKeyHint: 'Both machines need the same key; it is never shown again after saving',
+        syncKeyHint: 'Both machines need the same key; it takes effect immediately and is shown only once',
         generate: 'Generate',
+        regenerate: 'Regenerate',
+        keyReady: 'The new key is saved to this machine\'s credential store immediately (shown once — copy it first). Click Save to store the service URL too.',
+        keySaved: 'Key saved (hidden)',
+        keyCopy: 'Copy key',
+        keyCopied: 'Key copied',
+        keyClose: 'I copied it, close',
+        pairingCopy: 'Copy pairing info',
+        pairingCopied: 'Pairing info copied (contains the key — send over a trusted channel)',
+        pairingPaste: 'Paste pairing info',
+        pairingPasteHint: 'Paste pairing text from the other machine to fill URL, key and mode:',
+        pairingApply: 'Read and save pairing info',
+        pairingPasted: 'Pairing info read and settings saved.',
+        pairingInvalid: 'Invalid pairing info: expected url= and key= lines.',
+        confirmRegenKey: 'Regenerating replaces the current key and switches to a new namespace: old remote snapshots will not migrate and other machines must use the new key. Continue?',
+        confirmRegenKeyButton: 'Regenerate key',
         deviceName: 'This machine\'s name',
-        namespace: 'Namespace',
-        namespaceHint: 'Leave empty to derive it from the account',
         save: 'Save',
         test: 'Test connection',
         accountSection: 'Current state',
@@ -203,17 +279,35 @@ window.__ModuleLoader__.load({
         diverged: 'Both sides changed',
         emptyState: 'Empty',
         lastSync: 'Last sync',
+        profileLine: 'Current profile',
+        refresh: 'Refresh',
+        refreshHint: 'Refresh status manually (reports when the remote is unreachable)',
+        hintEmpty: 'Not synced yet · next: Push this machine',
+        hintNeverSynced: 'This machine never synced · next: Preview, then apply',
+        hintLocalAhead: 'Local changes · next: Push this machine (Apply asks first)',
+        hintRemoteAhead: 'Remote is newer · next: Apply remote (backup first)',
+        hintDiverged: 'Both sides changed · review the diff, then choose local or remote',
+        hintInSync: 'Local and remote match · no action needed',
+        hintFile: 'File mode · no server and no account login',
+        hintRemoteError: 'Remote unreachable · check URL/network and refresh',
+        hintRemoteEmpty: 'No remote snapshot (maybe a new key or URL) · push when ready',
         confirmSection: 'Confirm',
-        confirmOverwrite: 'This overwrites the local config with the remote snapshot (a backup is written to ~/.dsh/dsh-profile-sync/backups first).',
-        confirmApply: 'Overwrite and apply',
+        confirmPushBody: 'The remote already has a snapshot (revision {revision}). Continuing overwrites the remote with this machine\'s config; local files stay untouched and no local backup is made. Old remote versions remain in service history (last 20).',
+        confirmPushButton: 'Overwrite remote and push',
+        confirmApplyBody: 'This overwrites these 3 local files with the remote snapshot (backup first under ~/.dsh/dsh-profile-sync/backups): package.json / cordis.patch.yml / pnpm-workspace.yaml. Sessions, plugin data and API keys are not in the snapshot.',
+        confirmApplyLocalAhead: 'This machine has unsynced changes; applying overwrites them (backup first). To upload this machine instead, click Push this machine.',
+        confirmApplyRemoteAhead: 'This overwrites these 3 local files with the newer remote snapshot (backup first).',
+        confirmApplyButton: 'Overwrite local and apply',
+        confirmExportBody: 'Full migration includes cordis.patch.yml (may contain !!js expressions evaluated at startup and handwritten keys) plus device name and profile info. Only send it to your own other computer. Continue?',
+        confirmExportButton: 'Export full migration',
         cancel: 'Cancel',
         actionsSection: 'Actions',
         push: 'Push this machine',
         preview: 'Preview remote',
         apply: 'Apply remote',
-        pushHint: 'Uploads the current local config over the remote snapshot',
+        pushHint: 'Uploads the current local config over the remote snapshot (local unchanged, no local backup)',
         previewHint: 'Reads the remote snapshot and lists the differences; writes nothing',
-        applyHint: 'Writes the remote snapshot here and installs missing plugins',
+        applyHint: 'Writes the remote snapshot here and installs missing plugins (backup first)',
         busy: 'Working…',
         resultSection: 'Last result',
         notConfigured: 'No sync service configured yet.',
@@ -224,17 +318,16 @@ window.__ModuleLoader__.load({
         previewClean: 'Local and remote match; nothing to apply.',
         inSync: 'Local and remote match.',
         restart: 'Restart DSH for newly installed plugins to take effect.',
+        restartPlugins: 'New plugins installed — restart DSH to load them.',
+        restartManifest: 'Plugin list/dependencies changed — restart DSH to apply.',
+        restartConfig: 'Config written; restart DSH to apply.',
+        noChanges: 'Already up to date; no files written.',
         installed: 'Installed: {list}',
         failedBundles: 'Failed: {list}',
-        keyOnce: 'New key (shown once — copy it to the other machine):',
-        copy: 'Copy',
-        copied: 'Copied',
-        testOk: 'Connection OK.',
-        remoteExists: 'Remote snapshot exists',
-        remoteNone: 'No remote snapshot',
         diffSection: 'Differences and conflicts',
         diffHint: 'Only files that differ are listed; "Both changed" is a conflict — open it before applying.',
-        diffEmpty: 'No differences, or the remote has not been read yet.',
+        diffEmpty: 'No differences yet. Click Preview remote to compare.',
+        diffEmptyFile: 'No differences (file mode does not connect to a remote).',
         diffLoading: 'Comparing…',
         showDiff: 'Diff',
         hideDiff: 'Hide',
@@ -255,46 +348,69 @@ window.__ModuleLoader__.load({
         noMissing: 'Nothing needs a manual install.',
         conflictWarn: 'Both sides changed these files; applying would drop the local edits: {list}',
         shareSection: 'Share and import',
-        shareIntro: 'Export comes in three tiers: full migration for moving to your own machine, team share for teammates, and a public list for posting online. None includes API keys.',
+        shareIntro: 'Three tiers: Full migration for your own other computer, Team share for teammates, Public list for posting online. None includes API keys stored in the DSH credential store; keys typed directly into cordis.patch.yml travel with a Full migration.',
         exportTier: 'What to export',
-        tierFull: '① Full migration',
-        tierTeam: '② Team share',
-        tierPublic: '③ Public list',
-        tierFullHint: 'All three config files, including provider/model settings and machine config. For your own other computer.',
-        tierTeamHint: 'Plugin list + dependencies + pnpm workspace without cordis.patch.yml; teammates keep their own model setup, API keys and UI/plugin preferences.',
-        tierPublicHint: 'Plugin names and versions only — no config, device name or profile info. Export JSON or copy a readable Markdown list for online posts.',
+        tierFull: 'Full migration',
+        tierTeam: 'Team share',
+        tierPublic: 'Public list',
+        tierFullHint: 'All three files, including provider/model settings, device name, profile name and machine config. Only for your own other computer — never send it to someone else.',
+        tierTeamHint: 'Plugin list + dependencies + pnpm workspace without cordis.patch.yml; device name/id stripped by default, still includes profile name and local paths in dependencies. Teammates keep their own model setup, API keys and UI preferences.',
+        tierPublicHint: 'Plugin names and registry versions only (non-registry plugins keep just the name, no paths), no config, device name or profile info. Export JSON or copy a readable Markdown list.',
         exportFile: 'Export config file',
         exportCopy: 'Copy config text',
         exportMarkdown: 'Copy readable list',
         markdownCopied: 'Readable list copied to clipboard.',
+        downloadMarkdown: 'Download readable list (.md)',
+        markdownDownloaded: 'Downloaded readable list {name}.',
         requiredEnvLine: 'After importing, add these credentials under Settings → Models (API keys never travel with the file): {list}',
         exportDone: 'Exported {name} ({tier}: {detail}).',
         exportDetailFull: '{files} files · {bundles} plugins',
         exportDetailTeam: '{files} files (no provider settings) · {bundles} plugins',
-        exportDetailPublic: '{bundles} plugins, names and versions only',
+        exportDetailPublic: '{bundles} plugins, names and registry versions only',
         tierLabel: 'Tier',
         tierNameFull: 'Full migration',
         tierNameTeam: 'Team share',
         tierNamePublic: 'Public list',
         pluginListPreview: 'Public plugin list ({count} plugins)',
-        pluginListHint: 'Importing a public list never overwrites your config with a snapshot; it only installs the plugins missing there (plugin installation may update the plugin list and dependencies).',
+        pluginListHint: 'Importing a public list never overwrites your config with a snapshot; it only installs the plugins missing there (plugin installation may update the plugin list and dependencies). Only import lists you trust.',
         importConfirmPlugins: 'Install missing plugins',
         importedPlugins: 'Processed public list {name}: {count} plugin(s) installed (backup at {backup}).',
         importNoChangePlugins: 'Every plugin in the list is already installed; nothing to do.',
         importTeamHint: 'This file is a Team share export: it has no cordis.patch.yml, so your local copy of that file stays untouched.',
+        importFullHint: 'This is a Full migration export: it replaces your model/provider, plugin settings and UI preferences with the sender\'s cordis.patch.yml. The patch file may contain !!js expressions evaluated at startup; import only files from your own other computer or someone you fully trust.',
+        riskAck: 'I understand the risk: this snapshot is from a trusted source and will replace local provider/model/plugin settings',
+        importSummary: 'Impact: write {written} file(s) · keep {kept} · re-enter {keys} credential(s) · install {plugins} plugin(s)',
         exportCopied: 'Config text copied to clipboard.',
         importPick: 'Import from file',
         importPaste: 'Import by pasting',
         importPasteHint: 'Paste the config text a friend sent you',
         importPastePlaceholder: '{"format":"dsh-profile-sync", ...}',
+        importPreviewButton: 'Preview import (not written yet)',
         importPreviewTitle: 'To import: {name}',
         importFrom: 'Source',
-        importConfirm: 'Import and overwrite',
+        importConfirm: 'Confirm and write',
         importCancel: 'Cancel',
         importDone: 'Imported {name}; backup at {backup}.',
         importIgnored: 'Ignored unknown fields: {list}',
         importNoChange: 'The local profile already matches this file.',
-        importHint: 'A backup is written to ~/.dsh/dsh-profile-sync/backups before importing.',
+        importHint: 'A backup of the 3 config files is written to ~/.dsh/dsh-profile-sync/backups before importing; backups do not contain plugins, and restoring one does not uninstall plugins.',
+        backupsSection: 'Backups and rollback',
+        backupsHint: 'Every apply/import backs up the 3 config files first (last 20 kept). Restoring backs up the current state first; backups do not include plugins and restoring does not uninstall them.',
+        backupEmpty: 'No backups yet.',
+        backupsLine: '{files} of the 3 config files',
+        restore: 'Restore this backup',
+        confirmRestore: 'Restoring overwrites the current config with this backup (current state is backed up first; installed plugins are not rolled back). Continue?',
+        confirmRestoreButton: 'Restore backup',
+        restored: 'Restored backup {id}; pre-restore state backed up to {backup}.',
+        copyFailed: 'Copy failed; check clipboard permissions and retry.',
+        pluginListNonRegistry: 'non-registry version, not auto-installed',
+        keyOnce: 'New key (shown once):',
+        copy: 'Copy',
+        copied: 'Copied',
+        testOk: 'Connection OK.',
+        testNoKey: 'Service reachable, but no sync key is set yet.',
+        remoteExists: 'Remote snapshot exists',
+        remoteNone: 'No remote snapshot',
       },
     }
 
@@ -490,8 +606,28 @@ window.__ModuleLoader__.load({
         throw new Error(`无法连接本机 Host：${error instanceof Error ? error.message : String(error)}`)
       }
       const payload = await response.json().catch(() => ({}))
-      if (payload?.ok !== true) throw new Error(payload?.error?.message ?? `请求失败（HTTP ${response.status}）`)
+      if (payload?.ok !== true) {
+        const error = new Error(payload?.error?.message ?? `请求失败（HTTP ${response.status}）`)
+        error.code = payload?.error?.code ?? `http-${response.status}`
+        error.details = payload?.error ?? {}
+        throw error
+      }
       return payload.data
+    }
+
+    /** Parse the pairing text: url= / key= / optional mode= lines. */
+    function parsePairing(text) {
+      const fields = {}
+      for (const line of String(text ?? '').split(/\r?\n/)) {
+        const match = /^\s*(url|key|mode)\s*=\s*(.+?)\s*$/i.exec(line)
+        if (match) fields[match[1].toLowerCase()] = match[2]
+      }
+      if (!fields.url || !fields.key) return null
+      return {
+        serverUrl: fields.url,
+        syncKey: fields.key,
+        mode: fields.mode === 'file' || fields.mode === 'lan' || fields.mode === 'managed' ? fields.mode : undefined,
+      }
     }
 
     function fmt(template, values) {
@@ -501,6 +637,13 @@ window.__ModuleLoader__.load({
     /** Localized label for one export tier. */
     function tierName(t, tier) {
       return t(tier === 'team' ? 'tierNameTeam' : tier === 'public' ? 'tierNamePublic' : 'tierNameFull')
+    }
+
+    function restartMessage(t, data) {
+      if (data.restartRequired !== true) return ''
+      if (data.restartReason === 'plugins-installed') return t('restartPlugins')
+      if (data.restartReason === 'manifest-changed') return t('restartManifest')
+      return t('restartConfig')
     }
 
     function relativeTime(iso) {
@@ -541,15 +684,11 @@ window.__ModuleLoader__.load({
     function isLocalAddress(rawUrl) {
       try {
         const host = new URL(rawUrl).hostname.toLowerCase()
-        return (
-          host === 'localhost' ||
-          host === '127.0.0.1' ||
-          host === '::1' ||
-          /^10\./.test(host) ||
-          /^192\.168\./.test(host) ||
-          /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-          host.endsWith('.local')
-        )
+        if (host === 'localhost' || host === '::1') return true
+        const parts = host.split('.')
+        if (parts.length !== 4 || parts.some((part) => !/^\d{1,3}$/.test(part))) return false
+        const [a, b] = parts.map(Number)
+        return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31)
       } catch {
         return false
       }
@@ -573,6 +712,15 @@ window.__ModuleLoader__.load({
       'remote-ahead': 'remoteAhead',
       diverged: 'diverged',
       empty: 'emptyState',
+    }
+
+    const stateHintKeys = {
+      'in-sync': 'hintInSync',
+      'never-synced': 'hintNeverSynced',
+      'local-ahead': 'hintLocalAhead',
+      'remote-ahead': 'hintRemoteAhead',
+      diverged: 'hintDiverged',
+      empty: 'hintEmpty',
     }
 
     const stateColors = {
@@ -652,7 +800,7 @@ window.__ModuleLoader__.load({
 
     function Panel({ t }) {
       const [status, setStatus] = React.useState(null)
-      const [form, setForm] = React.useState({ serverUrl: '', syncKey: '', deviceName: '', namespaceOverride: '' })
+      const [form, setForm] = React.useState({ serverUrl: '', syncKey: '', deviceName: '' })
       const [busy, setBusy] = React.useState('')
       const [error, setError] = React.useState('')
       const [message, setMessage] = React.useState('')
@@ -667,8 +815,12 @@ window.__ModuleLoader__.load({
       const [importText, setImportText] = React.useState('')
       const [showPaste, setShowPaste] = React.useState(false)
       const [openImportFile, setOpenImportFile] = React.useState(null)
-      const [exportTier, setExportTier] = React.useState('full')
+      const [riskAck, setRiskAck] = React.useState(false)
+      const [exportTier, setExportTier] = React.useState('team')
       const [cmdCopied, setCmdCopied] = React.useState(false)
+      const [pairingOpen, setPairingOpen] = React.useState(false)
+      const [pairingInput, setPairingInput] = React.useState('')
+      const [lastChecked, setLastChecked] = React.useState(null)
       const [modeChoice, setModeChoice] = React.useState(() => {
         try {
           return window.localStorage.getItem(MODE_STORAGE_KEY) ?? ''
@@ -682,12 +834,11 @@ window.__ModuleLoader__.load({
         try {
           const data = await call('status')
           setStatus(data)
+          setLastChecked(new Date().toISOString())
           setForm((current) => ({
             ...current,
             serverUrl: current.serverUrl === '' ? (data.settings?.serverUrl ?? '') : current.serverUrl,
             deviceName: current.deviceName === '' ? (data.settings?.deviceName ?? '') : current.deviceName,
-            namespaceOverride:
-              current.namespaceOverride === '' ? (data.settings?.namespaceOverride ?? '') : current.namespaceOverride,
           }))
           setError('')
           return data
@@ -715,8 +866,12 @@ window.__ModuleLoader__.load({
         }
         setBusy('mode')
         setError('')
+        setMessage('')
+        setNotice(null)
         try {
           await call('settings', { mode: next })
+          setPreview(null)
+          setImportPreview(null)
           await refresh()
         } catch (failure) {
           setError(failure instanceof Error ? failure.message : String(failure))
@@ -726,7 +881,7 @@ window.__ModuleLoader__.load({
       }
       React.useEffect(() => {
         if (mode === 'file') return undefined
-        if (state !== 'diverged' && state !== 'remote-ahead' && state !== 'never-synced') return undefined
+        if (state !== 'diverged' && state !== 'remote-ahead' && state !== 'never-synced' && state !== 'local-ahead') return undefined
         let cancelled = false
         call('pull', {})
           .then((data) => {
@@ -739,7 +894,7 @@ window.__ModuleLoader__.load({
         return () => {
           cancelled = true
         }
-      }, [state, status?.remote?.revision])
+      }, [state, status?.remote?.revision, mode])
 
       async function run(label, operation, options = {}) {
         setBusy(label)
@@ -752,6 +907,7 @@ window.__ModuleLoader__.load({
           if (options.refresh !== false) await refresh()
           return result
         } catch (failure) {
+          if (options.refresh !== false) await refresh()
           setError(failure instanceof Error ? failure.message : String(failure))
           return undefined
         } finally {
@@ -764,25 +920,33 @@ window.__ModuleLoader__.load({
           await call('settings', {
             serverUrl: form.serverUrl,
             deviceName: form.deviceName,
-            namespaceOverride: form.namespaceOverride,
             ...(form.syncKey === '' ? {} : { syncKey: form.syncKey }),
           })
           setForm((current) => ({ ...current, syncKey: '' }))
-          setNewKey('')
           return t('saved')
         })
 
-      const generate = () =>
+      const doGenerate = () =>
         run('keygen', async () => {
           const data = await call('keygen')
           setNewKey(data.key)
           setForm((current) => ({ ...current, syncKey: '' }))
-          return ''
+          return t('keyReady')
         })
+
+      const generate = () => {
+        if (busy !== '') return
+        if (status?.settings?.hasKey === true) {
+          setNotice({ kind: 'regen-key' })
+          return
+        }
+        void doGenerate()
+      }
 
       const test = () =>
         run('test', async () => {
-          const data = await call('test')
+          const data = await call('test', { serverUrl: form.serverUrl })
+          if (data.hasKey !== true) return t('testNoKey')
           return data.remoteExists === true ? `${t('testOk')} ${t('remoteExists')}` : `${t('testOk')} ${t('remoteNone')}`
         })
 
@@ -794,9 +958,12 @@ window.__ModuleLoader__.load({
             setApplyResult(null)
             return fmt(t('pushed'), data)
           } catch (failure) {
-            const text = failure instanceof Error ? failure.message : String(failure)
-            if (text.includes('从未同步') || text.includes('覆盖')) {
-              setNotice({ kind: 'push' })
+            if (failure.code === 'confirmation-required') {
+              setNotice({ kind: 'push', revision: failure.details?.remoteRevision })
+              return ''
+            }
+            if (failure.code === 'remote-changed' && failure.details?.state === 'diverged') {
+              setNotice({ kind: 'push', revision: failure.details?.remoteRevision, diverged: true })
               return ''
             }
             throw failure
@@ -818,10 +985,18 @@ window.__ModuleLoader__.load({
       const apply = (force) =>
         run('apply', async () => {
           try {
-            const data = await call('pull', { apply: true, force: force === true })
+            const data = await call('pull', {
+              apply: true,
+              force: force === true,
+              expectedLocalDigest: preview?.local?.digest,
+            })
             setApplyResult(data)
             setPreview(null)
-            const parts = [fmt(t('applied'), { revision: data.revision, backup: data.backupPath })]
+            const parts = [
+              data.written !== undefined && Array.isArray(data.written) && data.written.length === 0 && data.restartRequired !== true
+                ? t('noChanges')
+                : fmt(t('applied'), { revision: data.revision, backup: data.backupPath }),
+            ]
             if (Array.isArray(data.installed) && data.installed.length > 0) {
               parts.push(fmt(t('installed'), { list: data.installed.map((item) => item.name).join(', ') }))
             }
@@ -831,21 +1006,26 @@ window.__ModuleLoader__.load({
             if (Array.isArray(data.requiredEnv) && data.requiredEnv.length > 0) {
               parts.push(fmt(t('requiredEnvLine'), { list: data.requiredEnv.join(', ') }))
             }
-            if (data.restartRequired === true) parts.push(t('restart'))
+            const restart = restartMessage(t, data)
+            if (restart !== '') parts.push(restart)
             return parts.join('\n')
           } catch (failure) {
-            const text = failure instanceof Error ? failure.message : String(failure)
-            if (text.includes('都改过') || text.includes('从未同步') || text.includes('覆盖')) {
-              setNotice({ kind: 'apply' })
+            if (failure.code === 'confirmation-required') {
+              setNotice({ kind: 'apply', state: failure.details?.state })
               return ''
             }
             throw failure
           }
         })
 
-      const exportFile = () =>
-        run('export', async () => {
+      const exportFile = (confirmed = false) => {
+        if (exportTier === 'full' && confirmed !== true) {
+          setNotice({ kind: 'export-full', action: 'file' })
+          return undefined
+        }
+        return run('export', async () => {
           const data = await call('export', { tier: exportTier })
+          if (data.warning) return data.warning
           downloadFile(data.filename, data.content)
           const tier = data.tier ?? exportTier
           const files = Array.isArray(data.files) ? data.files.length : 0
@@ -855,26 +1035,80 @@ window.__ModuleLoader__.load({
               : fmt(t(tier === 'team' ? 'exportDetailTeam' : 'exportDetailFull'), { files, bundles: data.bundles ?? 0 })
           return fmt(t('exportDone'), { name: data.filename, tier: tierName(t, tier), detail })
         }, { refresh: false })
+      }
 
-      const copyExport = () =>
-        run('export', async () => {
+      const copyExport = (confirmed = false) => {
+        if (exportTier === 'full' && confirmed !== true) {
+          setNotice({ kind: 'export-full', action: 'copy' })
+          return undefined
+        }
+        return run('export', async () => {
           const data = await call('export', { tier: exportTier })
-          const okCopy = await copyText(data.content)
-          return okCopy ? t('exportCopied') : '复制失败，请改用「导出配置文件」'
+          if (!(await copyText(data.content))) throw new Error(t('copyFailed'))
+          return t('exportCopied')
         }, { refresh: false })
+      }
 
       const copyReadable = () =>
         run('export', async () => {
           const data = await call('export', { tier: 'public' })
           if (typeof data.markdown !== 'string' || data.markdown === '') return '没有可读清单内容。'
-          const okCopy = await copyText(data.markdown)
-          return okCopy ? t('markdownCopied') : '复制失败，请改用「导出配置文件」'
+          if (!(await copyText(data.markdown))) throw new Error(t('copyFailed'))
+          return t('markdownCopied')
         }, { refresh: false })
+
+      const downloadReadable = () =>
+        run('export', async () => {
+          const data = await call('export', { tier: 'public' })
+          if (typeof data.markdown !== 'string' || data.markdown === '') return '没有可读清单内容。'
+          const name = String(data.filename ?? 'dsh-profile-plugins.json').replace(/\.json$/i, '') + '.md'
+          downloadFile(name, data.markdown, 'text/markdown;charset=utf-8')
+          return fmt(t('markdownDownloaded'), { name })
+        }, { refresh: false })
+
+      const copyPairing = () =>
+        run('pairing-copy', async () => {
+          const url = (form.serverUrl || status?.settings?.serverUrl || '').trim()
+          if (url === '' || newKey === '') throw new Error(t('pairingInvalid'))
+          const text = [
+            'DSH_PROFILE_SYNC_PAIRING_V1',
+            `url=${url}`,
+            `key=${newKey}`,
+            `mode=${mode}`,
+          ].join('\n')
+          if (!(await copyText(text))) throw new Error(t('copyFailed'))
+          return t('pairingCopied')
+        }, { refresh: false })
+
+      const applyPairing = () =>
+        run('pairing-apply', async () => {
+          const parsed = parsePairing(pairingInput)
+          if (parsed === null) throw new Error(t('pairingInvalid'))
+          await call('settings', {
+            serverUrl: parsed.serverUrl,
+            syncKey: parsed.syncKey,
+            ...(parsed.mode === undefined ? {} : { mode: parsed.mode }),
+          })
+          if (parsed.mode !== undefined) {
+            setModeChoice(parsed.mode)
+            try {
+              window.localStorage.setItem(MODE_STORAGE_KEY, parsed.mode)
+            } catch {
+              // preference only
+            }
+          }
+          setForm((current) => ({ ...current, serverUrl: parsed.serverUrl, syncKey: '' }))
+          setPairingInput('')
+          setPairingOpen(false)
+          setNewKey('')
+          return t('pairingPasted')
+        })
 
       const beginImport = (content, fileName) =>
         run('import', async () => {
           const data = await call('import', { content, fileName })
           setImportPreview({ ...data, content, fileName })
+          setRiskAck(false)
           setImportText('')
           setShowPaste(false)
           return ''
@@ -895,9 +1129,12 @@ window.__ModuleLoader__.load({
             fileName: importPreview.fileName,
             apply: true,
             force: true,
+            acknowledgeRisk: importPreview.requiresAck === true ? riskAck === true : true,
+            expectedLocalDigest: importPreview.local?.digest,
           })
           const name = data.importedFrom === '' ? importPreview.fileName : data.importedFrom
           setImportPreview(null)
+          setRiskAck(false)
           setApplyResult({ failed: data.failed ?? [], manualPrompt: data.manualPrompt ?? '' })
           if (data.kind === 'plugin-list') {
             const installedNames = Array.isArray(data.installed) ? data.installed.map((item) => item.name) : []
@@ -906,10 +1143,15 @@ window.__ModuleLoader__.load({
             if (Array.isArray(data.failed) && data.failed.length > 0) {
               parts.push(fmt(t('failedBundles'), { list: data.failed.map((item) => item.name).join(', ') }))
             }
-            if (data.restartRequired === true) parts.push(t('restart'))
+            const restart = restartMessage(t, data)
+            if (restart !== '') parts.push(restart)
             return parts.join('\n')
           }
-          const parts = [fmt(t('importDone'), { name, backup: data.backupPath })]
+          const parts = [
+            data.written !== undefined && Array.isArray(data.written) && data.written.length === 0 && data.restartRequired !== true
+              ? t('noChanges')
+              : fmt(t('importDone'), { name, backup: data.backupPath }),
+          ]
           if (Array.isArray(data.installed) && data.installed.length > 0) {
             parts.push(fmt(t('installed'), { list: data.installed.map((item) => item.name).join(', ') }))
           }
@@ -919,8 +1161,18 @@ window.__ModuleLoader__.load({
           if (Array.isArray(data.requiredEnv) && data.requiredEnv.length > 0) {
             parts.push(fmt(t('requiredEnvLine'), { list: data.requiredEnv.join(', ') }))
           }
-          if (data.restartRequired === true) parts.push(t('restart'))
+          const restart = restartMessage(t, data)
+          if (restart !== '') parts.push(restart)
           return parts.join('\n')
+        })
+
+      const restore = (id) =>
+        run('restore', async () => {
+          const data = await call('restore', { id })
+          setPreview(null)
+          setImportPreview(null)
+          setNewKey('')
+          return fmt(t('restored'), { id, backup: data.backupPath })
         })
 
       const stateLabel = t(stateLabels[state] ?? 'emptyState')
@@ -935,6 +1187,54 @@ window.__ModuleLoader__.load({
           ? applyResult.manualPrompt
           : preview?.manualPrompt ?? ''
       const missingCount = Array.isArray(preview?.missing) ? preview.missing.length : manualEntries.length
+      const inSync = state === 'in-sync'
+      const primaryAction =
+        state === 'empty' || state === 'local-ahead'
+          ? 'push'
+          : state === 'remote-ahead' || state === 'never-synced'
+            ? 'apply'
+            : state === 'diverged'
+              ? 'preview'
+              : null
+      const stateHint =
+        mode === 'file'
+          ? t('hintFile')
+          : status?.remoteError
+            ? t('hintRemoteError')
+            : status?.lastSync && remote === null && status?.settings?.serverUrl !== ''
+              ? t('hintRemoteEmpty')
+              : t(stateHintKeys[state] ?? 'hintEmpty')
+      const badgeLabel = mode === 'file' ? t('fileModeTag') : stateLabel
+
+      let noticeText = ''
+      let noticeButton = ''
+      let noticeAction = null
+      if (notice?.kind === 'push') {
+        noticeText = fmt(t('confirmPushBody'), { revision: notice.revision ?? '—' })
+        noticeButton = t('confirmPushButton')
+        noticeAction = () => void push(true)
+      } else if (notice?.kind === 'apply') {
+        noticeText =
+          (notice.state ?? state) === 'local-ahead'
+            ? t('confirmApplyLocalAhead')
+            : (notice.state ?? state) === 'remote-ahead'
+              ? t('confirmApplyRemoteAhead')
+              : t('confirmApplyBody')
+        noticeButton = t('confirmApplyButton')
+        noticeAction = () => void apply(true)
+      } else if (notice?.kind === 'export-full') {
+        noticeText = t('confirmExportBody')
+        noticeButton = t('confirmExportButton')
+        noticeAction = () => (notice.action === 'copy' ? copyExport(true) : exportFile(true))
+      } else if (notice?.kind === 'regen-key') {
+        noticeText = t('confirmRegenKey')
+        noticeButton = t('confirmRegenKeyButton')
+        noticeAction = () => void doGenerate()
+      } else if (notice?.kind === 'restore') {
+        noticeText = t('confirmRestore')
+        noticeButton = t('confirmRestoreButton')
+        noticeAction = () => void restore(notice.id)
+      }
 
       return h(
         'div',
@@ -945,11 +1245,58 @@ window.__ModuleLoader__.load({
           h('h3', { style: styles.title }, t('title')),
           h(
             'span',
-            { style: { ...styles.badge, color: stateColors[state] ?? 'var(--dsw-alias-label-secondary)' } },
-            stateLabel,
+            { style: { ...styles.badge, color: mode === 'file' ? 'var(--dsw-alias-label-secondary)' : stateColors[state] ?? 'var(--dsw-alias-label-secondary)' } },
+            badgeLabel,
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              style: { ...styles.button, marginLeft: 'auto' },
+              title: t('refreshHint'),
+              onClick: () => void run('refresh', async () => {
+                await refresh()
+                return ''
+              }),
+              disabled: busy !== '',
+            },
+            t('refresh'),
           ),
         ),
-        h('p', { style: styles.intro }, t('intro')),
+        h('p', { style: styles.intro }, t(mode === 'file' ? 'fileIntro' : 'intro')),
+        h('div', { style: styles.hint }, stateHint),
+        error === '' ? null : h('div', { style: styles.error }, error),
+        message === '' ? null : h('div', { style: styles.ok }, message),
+        notice === null
+          ? null
+          : h(
+              'div',
+              { style: styles.warn },
+              h('div', null, noticeText),
+              h(
+                'div',
+                { style: { ...styles.row, marginTop: '8px' } },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    style: styles.danger,
+                    onClick: () => {
+                      const action = noticeAction
+                      setNotice(null)
+                      if (action !== null) action()
+                    },
+                    disabled: busy !== '',
+                  },
+                  noticeButton,
+                ),
+                h(
+                  'button',
+                  { type: 'button', style: styles.button, onClick: () => setNotice(null), disabled: busy !== '' },
+                  t('cancel'),
+                ),
+              ),
+            ),
 
         h(
           'div',
@@ -973,8 +1320,9 @@ window.__ModuleLoader__.load({
                   onClick: () => void chooseMode(id),
                   disabled: busy !== '',
                 },
-                h('span', { style: styles.modeLabel }, t(labelKey)),
+                h('span', { style: styles.modeLabel }, `${t(labelKey)}${id === 'file' ? ` · ${t('recommended')}` : ''}`),
                 h('span', { style: styles.modeTag }, t(tagKey)),
+                mode === id ? h('span', { style: styles.modeTag }, t('currentBadge')) : null,
               ),
             ),
           ),
@@ -1045,7 +1393,7 @@ window.__ModuleLoader__.load({
                 h(
                   'button',
                   { type: 'button', style: styles.button, onClick: generate, disabled: busy !== '' },
-                  t('generate'),
+                  status?.settings?.hasKey === true ? t('regenerate') : t('generate'),
                 ),
               ),
             ),
@@ -1058,23 +1406,17 @@ window.__ModuleLoader__.load({
                 onChange: (event) => setForm({ ...form, deviceName: event.target.value }),
               }),
             ),
-            h(
-              Field,
-              { label: t('namespace'), hint: t('namespaceHint') },
-              h('input', {
-                style: styles.input,
-                value: form.namespaceOverride,
-                spellCheck: false,
-                onChange: (event) => setForm({ ...form, namespaceOverride: event.target.value }),
-              }),
-            ),
           ),
+          status?.settings?.hasKey === true
+            ? h('div', { style: styles.hint }, t('keySaved'))
+            : null,
           newKey === ''
             ? null
             : h(
                 'div',
                 null,
-                h('div', { style: styles.hint }, t('keyOnce')),
+                h('div', { style: styles.label }, t('keyOnce')),
+                h('div', { style: styles.hint }, t('keyReady')),
                 h(
                   'div',
                   { style: styles.row },
@@ -1091,21 +1433,46 @@ window.__ModuleLoader__.load({
                       style: styles.button,
                       onClick: () => {
                         void copyText(newKey).then((okCopy) => {
-                          if (!okCopy) return
+                          if (!okCopy) {
+                            setError(t('copyFailed'))
+                            return
+                          }
                           setCopied(true)
                           setTimeout(() => setCopied(false), 1500)
                         })
                       },
                     },
-                    copied ? t('copied') : t('copy'),
+                    copied ? t('keyCopied') : t('keyCopy'),
                   ),
+                  h('button', { type: 'button', style: styles.button, onClick: copyPairing, disabled: busy !== '' }, t('pairingCopy')),
+                  h('button', { type: 'button', style: styles.button, onClick: () => setNewKey('') }, t('keyClose')),
                 ),
               ),
+          pairingOpen
+            ? h(
+                'div',
+                null,
+                h('div', { style: styles.label }, t('pairingPasteHint')),
+                h('textarea', {
+                  style: styles.prompt,
+                  value: pairingInput,
+                  placeholder: 'url=https://sync.example.com\nkey=...\nmode=managed',
+                  spellCheck: false,
+                  onChange: (event) => setPairingInput(event.target.value),
+                }),
+                h(
+                  'div',
+                  { style: { ...styles.row, marginTop: '8px' } },
+                  h('button', { type: 'button', style: styles.primary, onClick: applyPairing, disabled: busy !== '' || pairingInput.trim() === '' }, t('pairingApply')),
+                ),
+              )
+            : null,
           h(
             'div',
             { style: styles.row },
-            h('button', { type: 'button', style: styles.primary, onClick: save, disabled: busy !== '' }, t('save')),
-            h('button', { type: 'button', style: styles.button, onClick: test, disabled: busy !== '' }, t('test')),
+            h('button', { type: 'button', style: styles.primary, onClick: save, disabled: busy !== '' || status === null }, t('save')),
+            h('button', { type: 'button', style: styles.button, onClick: test, disabled: busy !== '' || status === null }, t('test')),
+            h('button', { type: 'button', style: styles.button, onClick: () => setPairingOpen(!pairingOpen), disabled: busy !== '' }, t('pairingPaste')),
             busy === '' ? null : h('span', { style: styles.hint }, t('busy')),
           ),
         ),
@@ -1117,14 +1484,20 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { style: styles.kv },
-            h('span', { style: styles.key }, t('account')),
-            h(
-              'span',
-              { style: styles.value },
-              status?.account?.signedIn === true
-                ? [status.account.name, status.account.userId].filter(Boolean).join(' · ') || '—'
-                : t('accountAnon'),
-            ),
+            h('span', { style: styles.key }, t('profileLine')),
+            h('span', { style: { ...styles.value, wordBreak: 'break-all' } }, `${status?.profile ?? '—'} · ${status?.profileDir ?? '—'}`),
+            mode === 'file'
+              ? null
+              : h('span', { style: styles.key }, t('account')),
+            mode === 'file'
+              ? null
+              : h(
+                  'span',
+                  { style: styles.value },
+                  status?.account?.signedIn === true
+                    ? [status.account.name, status.account.userId].filter(Boolean).join(' · ') || '—'
+                    : t('accountAnon'),
+                ),
             mode === 'file' ? null : h('span', { style: styles.key }, t('namespaceLabel')),
             mode === 'file' ? null : h('span', { style: { ...styles.value, ...styles.mono } }, status?.namespace ?? '—'),
             h('span', { style: styles.key }, t('localLabel')),
@@ -1145,18 +1518,51 @@ window.__ModuleLoader__.load({
                         remote.device?.name ?? '—'
                       }`,
                 ),
-            h('span', { style: styles.key }, t('lastSync')),
-            h(
-              'span',
-              { style: styles.value },
-              status?.lastSync === null || status?.lastSync === undefined
-                ? '—'
-                : `rev ${status.lastSync.revision} · ${relativeTime(status.lastSync.at)} · ${status.lastSync.direction ?? ''}`,
-            ),
+            mode === 'file' ? null : h('span', { style: styles.key }, t('lastSync')),
+            mode === 'file'
+              ? null
+              : h(
+                  'span',
+                  { style: styles.value },
+                  status?.lastSync === null || status?.lastSync === undefined
+                    ? '—'
+                    : `rev ${status.lastSync.revision} · ${relativeTime(status.lastSync.at)} · ${status.lastSync.direction ?? ''}`,
+                ),
           ),
           status?.remoteError === null || status?.remoteError === undefined
             ? null
             : h('div', { style: styles.warn }, `${status.remoteError.code}: ${status.remoteError.message}`),
+        ),
+
+        h(
+          'div',
+          { style: styles.section },
+          h('div', { style: styles.sectionTitle }, t('backupsSection')),
+          h('div', { style: styles.hint }, t('backupsHint')),
+          !Array.isArray(status?.backups) || status.backups.length === 0
+            ? h('div', { style: styles.hint }, t('backupEmpty'))
+            : h(
+                'div',
+                null,
+                status.backups.map((backup) =>
+                  h(
+                    'div',
+                    { key: backup.id, style: styles.fileRow },
+                    h('span', { style: styles.fileName }, backup.id),
+                    h('span', { style: styles.hint }, fmt(t('backupsLine'), { files: backup.files.length })),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        style: styles.button,
+                        disabled: busy !== '',
+                        onClick: () => setNotice({ kind: 'restore', id: backup.id }),
+                      },
+                      t('restore'),
+                    ),
+                  ),
+                ),
+              ),
         ),
 
         mode === 'file'
@@ -1170,11 +1576,34 @@ window.__ModuleLoader__.load({
             { style: styles.row },
             h(
               'button',
-              { type: 'button', style: styles.button, onClick: () => void previewRemote(false), disabled: busy !== '' },
+              {
+                type: 'button',
+                style: primaryAction === 'preview' ? styles.primary : styles.button,
+                onClick: () => void previewRemote(false),
+                disabled: busy !== '',
+              },
               t('preview'),
             ),
-            h('button', { type: 'button', style: styles.button, onClick: () => void push(false), disabled: busy !== '' }, t('push')),
-            h('button', { type: 'button', style: styles.primary, onClick: () => void apply(false), disabled: busy !== '' }, t('apply')),
+            h(
+              'button',
+              {
+                type: 'button',
+                style: primaryAction === 'push' ? styles.primary : styles.button,
+                onClick: () => void push(false),
+                disabled: busy !== '' || inSync,
+              },
+              t('push'),
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                style: primaryAction === 'apply' ? styles.primary : styles.button,
+                onClick: () => void apply(false),
+                disabled: busy !== '' || inSync,
+              },
+              t('apply'),
+            ),
           ),
           h(
             'ul',
@@ -1183,37 +1612,7 @@ window.__ModuleLoader__.load({
             h('li', null, t('previewHint')),
             h('li', null, t('applyHint')),
           ),
-          notice === null
-            ? null
-            : h(
-                'div',
-                { style: styles.warn },
-                h('div', null, t('confirmOverwrite')),
-                h(
-                  'div',
-                  { style: styles.row },
-                  h(
-                    'button',
-                    {
-                      type: 'button',
-                      style: styles.danger,
-                      onClick: () => {
-                        const kind = notice.kind
-                        setNotice(null)
-                        if (kind === 'push') void push(true)
-                        else void apply(true)
-                      },
-                      disabled: busy !== '',
-                    },
-                    t('confirmApply'),
-                  ),
-                  h(
-                    'button',
-                    { type: 'button', style: styles.button, onClick: () => setNotice(null), disabled: busy !== '' },
-                    t('cancel'),
-                  ),
-                ),
-              ),
+          inSync ? h('div', { style: styles.hint }, t('hintInSync')) : null,
         ),
 
         mode === 'file'
@@ -1232,7 +1631,7 @@ window.__ModuleLoader__.load({
           busy === 'preview'
             ? h('div', { style: styles.hint }, t('diffLoading'))
             : rows.length === 0
-              ? h('div', { style: styles.hint }, t('diffEmpty'))
+              ? h('div', { style: styles.hint }, t(mode === 'file' ? 'diffEmptyFile' : 'diffEmpty'))
               : rows.map((row) =>
                   h(FileRow, {
                     key: row.name,
@@ -1325,10 +1724,13 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { style: styles.row },
-            h('button', { type: 'button', style: styles.primary, onClick: exportFile, disabled: busy !== '' }, t('exportFile')),
-            h('button', { type: 'button', style: styles.button, onClick: copyExport, disabled: busy !== '' }, t('exportCopy')),
+            h('button', { type: 'button', style: styles.primary, onClick: () => void exportFile(false), disabled: busy !== '' }, t('exportFile')),
+            h('button', { type: 'button', style: styles.button, onClick: () => void copyExport(false), disabled: busy !== '' }, t('exportCopy')),
             exportTier === 'public'
               ? h('button', { type: 'button', style: styles.button, onClick: copyReadable, disabled: busy !== '' }, t('exportMarkdown'))
+              : null,
+            exportTier === 'public'
+              ? h('button', { type: 'button', style: styles.button, onClick: downloadReadable, disabled: busy !== '' }, t('downloadMarkdown'))
               : null,
             h('input', {
               ref: fileInputRef,
@@ -1378,7 +1780,7 @@ window.__ModuleLoader__.load({
                       disabled: busy !== '' || importText.trim() === '',
                       onClick: () => void beginImport(importText, '粘贴内容'),
                     },
-                    t('importConfirm'),
+                    t('importPreviewButton'),
                   ),
                 ),
               )
@@ -1407,9 +1809,24 @@ window.__ModuleLoader__.load({
                 importPreview.kind === 'snapshot' && importPreview.file?.tier === 'team'
                   ? h('div', { style: styles.hint }, t('importTeamHint'))
                   : null,
+                importPreview.kind === 'snapshot' && importPreview.file?.tier === 'full'
+                  ? h('div', { style: styles.warn }, t('importFullHint'))
+                  : null,
                 Array.isArray(importPreview.requiredEnv) && importPreview.requiredEnv.length > 0
                   ? h('div', { style: styles.warn }, fmt(t('requiredEnvLine'), { list: importPreview.requiredEnv.join(', ') }))
                   : null,
+                h(
+                  'div',
+                  { style: styles.hint },
+                  fmt(t('importSummary'), {
+                    written: (importPreview.files ?? []).filter((row) => row.status !== 'same' && row.status !== 'removed').length,
+                    kept: importPreview.kind === 'plugin-list'
+                      ? 0
+                      : (importPreview.files ?? []).filter((row) => row.status === 'same' || row.status === 'removed').length,
+                    keys: Array.isArray(importPreview.requiredEnv) ? importPreview.requiredEnv.length : 0,
+                    plugins: Array.isArray(importPreview.missing) ? importPreview.missing.length : 0,
+                  }),
+                ),
                 Array.isArray(importPreview.file?.ignored) && importPreview.file.ignored.length > 0
                   ? h('div', { style: styles.hint }, fmt(t('importIgnored'), { list: importPreview.file.ignored.join('、') }))
                   : null,
@@ -1428,7 +1845,7 @@ window.__ModuleLoader__.load({
                         h(
                           'li',
                           { key: `import-plugin:${plugin.name}` },
-                          `${plugin.name}${plugin.version === '' ? '' : `@${plugin.version}`}`,
+                          `${plugin.name}${plugin.version === null || plugin.version === undefined || plugin.version === '' ? `（${t('pluginListNonRegistry')}）` : `@${plugin.version}`}`,
                         ),
                       ),
                     )
@@ -1461,6 +1878,18 @@ window.__ModuleLoader__.load({
                     )
                   : null,
                 h('div', { style: styles.hint }, t('importHint')),
+                importPreview.requiresAck === true
+                  ? h(
+                      'label',
+                      { style: { ...styles.row, gap: '6px', cursor: 'pointer' } },
+                      h('input', {
+                        type: 'checkbox',
+                        checked: riskAck,
+                        onChange: (event) => setRiskAck(event.target.checked),
+                      }),
+                      h('span', { style: styles.label }, t('riskAck')),
+                    )
+                  : null,
                 h(
                   'div',
                   { style: styles.row },
@@ -1469,7 +1898,10 @@ window.__ModuleLoader__.load({
                     {
                       type: 'button',
                       style: styles.danger,
-                      disabled: busy !== '' || importPreview.requiresForce === false,
+                      disabled:
+                        busy !== '' ||
+                        importPreview.requiresForce === false ||
+                        (importPreview.requiresAck === true && !riskAck),
                       onClick: () => void confirmImport(),
                     },
                     importPreview.kind === 'plugin-list' ? t('importConfirmPlugins') : t('importConfirm'),
@@ -1491,11 +1923,7 @@ window.__ModuleLoader__.load({
               ),
         ),
 
-        error === '' ? null : h('div', { style: styles.error }, error),
-        message === ''
-          ? null
-          : h('div', { style: styles.section }, h('div', { style: styles.sectionTitle }, t('resultSection')), h('div', { style: styles.ok }, message)),
-        status?.configured === false && error === '' && message === ''
+        mode !== 'file' && status?.configured === false && error === '' && message === ''
           ? h('div', { style: styles.hint }, t('notConfigured'))
           : null,
       )

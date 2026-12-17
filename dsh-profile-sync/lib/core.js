@@ -6,7 +6,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
 /** Files that make up "the profile": config, bundle selection and dependencies. */
@@ -14,6 +14,17 @@ export const SYNCED_FILES = ['package.json', 'cordis.patch.yml', 'pnpm-workspace
 
 /** The snapshot schema this build reads and writes. */
 export const SNAPSHOT_SCHEMA = 1
+
+/** Conservative npm package name. */
+export const PACKAGE_NAME = /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/i
+
+/** A plain registry version spec; git/tarball/path specs deliberately do not match. */
+export const REGISTRY_SPEC = /^[~^<>=* ]*[0-9](\.[0-9x*]+)*([-+][0-9a-z.-]+)?$|^(\*|latest|x)$/i
+
+/** Whether a dependency spec is safe to publish or auto-install as a registry version. */
+export function isRegistryVersion(spec) {
+  return typeof spec === 'string' && spec.trim() !== '' && REGISTRY_SPEC.test(spec.trim())
+}
 
 /** Hex SHA-256 of a UTF-8 string. */
 export function hashText(text) {
@@ -116,9 +127,10 @@ export function diffAgainst(snapshot, localFiles) {
 
 /**
  * Copy the current synced files of a profile into a backup directory.
+ * Prunes the oldest backups past `keep` (default 20, same as remote history).
  * @returns {Promise<string>} the backup directory
  */
-export async function backupProfileFiles(profileDir, backupRoot) {
+export async function backupProfileFiles(profileDir, backupRoot, keep = 20) {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
   const target = join(backupRoot, stamp)
   await mkdir(target, { recursive: true })
@@ -127,23 +139,85 @@ export async function backupProfileFiles(profileDir, backupRoot) {
     if (!(await exists(source))) continue
     await copyFile(source, join(target, name))
   }
+  await pruneBackups(backupRoot, keep)
   return target
+}
+
+/** Remove backup directories older than the newest `keep`. */
+export async function pruneBackups(backupRoot, keep = 20) {
+  const entries = await readdir(backupRoot, { withFileTypes: true }).catch(() => [])
+  const names = entries
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort()
+  for (const name of names.slice(0, Math.max(0, names.length - keep))) {
+    await rm(join(backupRoot, name), { recursive: true, force: true }).catch(() => {})
+  }
+}
+
+/** The backup directory names, newest first. */
+export async function listBackups(backupRoot) {
+  const entries = await readdir(backupRoot, { withFileTypes: true }).catch(() => [])
+  const names = entries
+    .filter((entry) => entry.isDirectory() && /^[A-Za-z0-9._-]+$/.test(entry.name))
+    .map((entry) => entry.name)
+    .sort()
+    .reverse()
+  const result = []
+  for (const id of names) {
+    const files = []
+    let at
+    try {
+      at = (await stat(join(backupRoot, id))).mtime.toISOString()
+      for (const name of SYNCED_FILES) {
+        if (await exists(join(backupRoot, id, name))) files.push(name)
+      }
+    } catch {
+      continue
+    }
+    result.push({ id, at, files })
+  }
+  return result
+}
+
+/** Restore the synced files from one existing backup directory. */
+export async function restoreBackup({ profileDir, backupRoot, id }) {
+  const safe = typeof id === 'string' && /^[A-Za-z0-9._-]+$/.test(id) && !id.includes('..')
+  if (!safe) throw new Error('invalid-backup-id')
+  const dir = join(backupRoot, id)
+  if (!(await stat(dir).then((info) => info.isDirectory()).catch(() => false))) throw new Error('backup-not-found')
+  const restored = []
+  for (const name of SYNCED_FILES) {
+    const source = join(dir, name)
+    if (!(await exists(source))) continue
+    await mkdir(profileDir, { recursive: true })
+    await copyFile(source, join(profileDir, name))
+    restored.push(name)
+  }
+  return restored
 }
 
 /**
  * Write one snapshot's files into a profile directory.
- * Only names this plugin syncs are ever written; the backup happens first in
- * the caller so a failed write is recoverable.
- * @returns {Promise<{written: string[], removed: string[]}>}
+ * Only names this plugin syncs are ever written, and only when the content
+ * actually changes; the backup happens first in the caller so a failed write
+ * is recoverable.
+ * @returns {Promise<{written: string[], unchanged: string[], removed: string[]}>}
  */
 export async function applySnapshot({ profileDir, snapshot }) {
   const written = []
+  const unchanged = []
   const removed = []
   const files = snapshot?.files ?? {}
   for (const name of Object.keys(files)) {
     if (!SYNCED_FILES.includes(name)) continue
     const path = join(profileDir, name)
     const content = files[name].content
+    const current = (await exists(path)) ? await readFile(path, 'utf8') : null
+    if (current === content) {
+      unchanged.push(name)
+      continue
+    }
     await mkdir(dirname(path), { recursive: true })
     await writeFile(path, content, 'utf8')
     written.push(name)
@@ -156,22 +230,28 @@ export async function applySnapshot({ profileDir, snapshot }) {
     // a profile file is never a safe automatic action, so report it instead.
     removed.push(name)
   }
-  return { written, removed }
+  return { written, unchanged, removed }
 }
 
 /**
  * The sync state of this machine relative to the stored snapshot.
- * @param {{localDigest: string, lastDigest?: string, lastRevision?: number, remoteRevision?: number, remoteExists: boolean}} input
+ * `remoteDigest` catches the case where the remote revision is unchanged but
+ * its content is not ours (for example a lost concurrent write).
+ * @param {{localDigest: string, lastDigest?: string, lastRevision?: number, remoteRevision?: number, remoteDigest?: string, remoteExists: boolean}} input
  */
 export function syncStateOf(input) {
-  const { localDigest, lastDigest, lastRevision, remoteRevision, remoteExists } = input
+  const { localDigest, lastDigest, lastRevision, remoteRevision, remoteDigest, remoteExists } = input
   if (!remoteExists && lastDigest === undefined) return 'empty'
   if (remoteExists && lastDigest === undefined) return 'never-synced'
   const localChanged = localDigest !== lastDigest
-  const remoteChanged = remoteExists && remoteRevision !== lastRevision
+  const digestMismatch = remoteExists && typeof remoteDigest === 'string' && remoteDigest !== localDigest
+  const remoteChanged =
+    (remoteExists && remoteRevision !== lastRevision) ||
+    (digestMismatch && remoteDigest !== lastDigest)
   if (localChanged && remoteChanged) return 'diverged'
   if (localChanged) return 'local-ahead'
   if (remoteChanged) return 'remote-ahead'
+  if (digestMismatch) return 'diverged'
   return 'in-sync'
 }
 
@@ -375,12 +455,24 @@ export function parseSnapshotFile(text) {
   } catch {
     return { problem: '文件不是合法的 JSON' }
   }
-  if (parsed !== null && typeof parsed === 'object' && parsed.tier === 'public') {
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { problem: '不是有效的导出文件' }
+  }
+  if (parsed.format !== 'dsh-profile-sync' || parsed.version !== 1) {
+    return { problem: '不是有效的导出文件（需要 format=dsh-profile-sync 且 version=1）' }
+  }
+  if (!EXPORT_TIERS.includes(parsed.tier)) {
+    return { problem: '不是有效的导出文件（缺少合法的 tier）' }
+  }
+  if (parsed.tier === 'public') {
     const raw = Array.isArray(parsed.plugins) ? parsed.plugins : []
     const plugins = []
     for (const item of raw) {
       if (item === null || typeof item !== 'object' || typeof item.name !== 'string' || item.name === '') continue
-      plugins.push({ name: item.name, version: typeof item.version === 'string' ? item.version : '' })
+      const rawVersion = typeof item.version === 'string' ? item.version.trim() : ''
+      // Public lists only carry registry versions (or null for anything else).
+      const version = isRegistryVersion(rawVersion) ? rawVersion : null
+      plugins.push({ name: item.name, version })
     }
     if (plugins.length === 0) return { problem: '公开清单里没有插件' }
     return {
@@ -389,12 +481,16 @@ export function parseSnapshotFile(text) {
       exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : undefined,
     }
   }
-  const candidate = parsed !== null && typeof parsed === 'object' && parsed.snapshot !== undefined ? parsed.snapshot : parsed
-  if (candidate === null || typeof candidate !== 'object') return { problem: '文件里没有快照内容' }
+  const candidate = parsed.snapshot
+  if (candidate === null || typeof candidate !== 'object' || Array.isArray(candidate)) {
+    return { problem: '文件里没有快照内容' }
+  }
   if (candidate.schema !== SNAPSHOT_SCHEMA) {
     return { problem: `快照版本不认识（schema=${String(candidate.schema)}，需要 ${SNAPSHOT_SCHEMA}）` }
   }
-  if (candidate.files === null || typeof candidate.files !== 'object') return { problem: '快照缺少 files' }
+  if (candidate.files === null || typeof candidate.files !== 'object' || Array.isArray(candidate.files)) {
+    return { problem: '快照缺少 files' }
+  }
 
   const files = {}
   const ignored = []

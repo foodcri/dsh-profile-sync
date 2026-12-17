@@ -32,3 +32,6 @@ coverage/
 
 # agent scratch space (local only)
 _scratch/
+
+# AgentTeams runtime state (local only)
+.agent-teams/

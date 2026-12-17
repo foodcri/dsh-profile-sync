@@ -231,6 +231,19 @@ try {
   check('应用后机器 B 状态为已同步', (await callRoute(routes, 'status')).payload.data.state === 'in-sync')
   check('备份已写入', Boolean(applied.payload.data.backupPath))
 
+  // Local changes while remote is unchanged: applying remote must require
+  // confirmation instead of silently overwriting local edits.
+  await writeProfile(profileB, { patch: 'B: 1.5\n' })
+  const localAheadStatus = await callRoute(routes, 'status')
+  check('本机改动而远端未变时状态为 local-ahead', localAheadStatus.payload.data.state === 'local-ahead', localAheadStatus.payload.data.state)
+  const refusedLocalAhead = await callRoute(routes, 'pull', { apply: true })
+  check(
+    'local-ahead 直接应用远端被拒绝（需确认）',
+    refusedLocalAhead.payload.ok === false && refusedLocalAhead.payload.error.code === 'confirmation-required',
+    JSON.stringify(refusedLocalAhead.payload).slice(0, 200),
+  )
+  check('local-ahead 被拒后本地改动仍在', (await readFile(join(profileB, 'cordis.patch.yml'), 'utf8')) === 'B: 1.5\n')
+
   // Divergence: change both sides
   await writeProfile(profileA, { patch: 'A: 2\n' })
   process.env.DSH_HOME = homeA
@@ -242,6 +255,14 @@ try {
 
   const diverged = await callRoute(routes, 'status')
   check('两端都改过时状态为 diverged', diverged.payload.data.state === 'diverged', diverged.payload.data.state)
+  const pushDiverged = await callRoute(routes, 'push', {})
+  check(
+    'diverged 时推送被拒并带 diverged 状态（供确认后 force）',
+    pushDiverged.payload.ok === false &&
+      pushDiverged.payload.error.code === 'remote-changed' &&
+      pushDiverged.payload.error.state === 'diverged',
+    JSON.stringify(pushDiverged.payload).slice(0, 200),
+  )
 
   const refusedDiverged = await callRoute(routes, 'pull', { apply: true })
   check('diverged 时拒绝直接覆盖', refusedDiverged.payload.ok === false && refusedDiverged.payload.error.code === 'confirmation-required')
@@ -320,17 +341,31 @@ try {
   )
 
   // Export / import: sharing config with no server at all
-  const exported = await callRoute(routes, 'export')
+  const exportedDefault = await callRoute(routes, 'export')
+  const defaultEnv = JSON.parse(exportedDefault.payload.data.content)
+  check(
+    '默认导出档位是「团队分享」且去掉设备名/ID',
+    exportedDefault.payload.ok === true &&
+      exportedDefault.payload.data.tier === 'team' &&
+      defaultEnv.tier === 'team' &&
+      Object.keys(defaultEnv.snapshot.files).length === 2 &&
+      !('name' in (defaultEnv.snapshot.device ?? {})) &&
+      !('id' in (defaultEnv.snapshot.device ?? {})) &&
+      !/FoodCrime/.test(exportedDefault.payload.data.filename),
+    JSON.stringify({ tier: defaultEnv.tier, device: defaultEnv.snapshot.device, filename: exportedDefault.payload.data.filename }),
+  )
+  const exported = await callRoute(routes, 'export', { tier: 'full' })
   check(
     '导出返回文件名和自描述内容',
     exported.payload.ok === true &&
+      exported.payload.data.tier === 'full' &&
       /^dsh-profile-.+\.json$/.test(exported.payload.data.filename) &&
       exported.payload.data.content.includes('"dsh-profile-sync"'),
     JSON.stringify(exported.payload).slice(0, 160),
   )
   const envelope = JSON.parse(exported.payload.data.content)
   check(
-    '导出文件含 3 个配置文件',
+    '完整迁移导出含 3 个配置文件',
     Object.keys(envelope.snapshot.files).length === 3,
     Object.keys(envelope.snapshot.files).join(', '),
   )
@@ -361,25 +396,33 @@ try {
     fileName: 'team.json',
   })
   check(
-    '团队分享文件内容一致时无需强制确认（本地 patch 层保持不动）',
+    '团队分享文件内容一致时无需强制确认（不把本地 patch 标成远端删除）',
     teamSelfPreview.payload.ok === true &&
       teamSelfPreview.payload.data.requiresForce === false &&
-      teamSelfPreview.payload.data.files.some((row) => row.name === 'cordis.patch.yml' && row.status === 'removed'),
+      teamSelfPreview.payload.data.files.every((row) => row.status === 'same') &&
+      !teamSelfPreview.payload.data.files.some((row) => row.name === 'cordis.patch.yml') &&
+      !(teamSelfPreview.payload.data.file?.device?.id) &&
+      !(teamSelfPreview.payload.data.file?.device?.name),
     JSON.stringify({ requiresForce: teamSelfPreview.payload.data?.requiresForce, rows: teamSelfPreview.payload.data?.files }),
   )
 
   const publicExport = await callRoute(routes, 'export', { tier: 'public' })
   const publicEnv = JSON.parse(publicExport.payload.data.content)
   check(
-    '「公开清单」档只有插件名和版本',
+    '「公开清单」档只有插件名与 registry 版本（非 registry 版本置空、不泄露路径）',
     publicExport.payload.data.tier === 'public' &&
       publicEnv.tier === 'public' &&
       Array.isArray(publicEnv.plugins) &&
       publicEnv.plugins.length > 0 &&
       publicEnv.snapshot === undefined &&
       !('files' in publicEnv) &&
-      publicEnv.plugins.every((item) => typeof item.name === 'string' && typeof item.version === 'string') &&
-      !JSON.stringify(publicEnv).includes('cordis.patch.yml'),
+      publicEnv.plugins.every((item) => typeof item.name === 'string' && (item.version === null || typeof item.version === 'string')) &&
+      publicEnv.plugins.some((item) => item.name === 'my-local-plugin' && item.version === null) &&
+      !JSON.stringify(publicEnv).includes('link:') &&
+      !JSON.stringify(publicEnv).includes('D:/') &&
+      !publicExport.payload.data.markdown.includes('D:/') &&
+      !/\+https?:\/\/git/.test(publicExport.payload.data.markdown) &&
+      publicExport.payload.data.markdown.includes('非 registry'),
     JSON.stringify(publicEnv).slice(0, 240),
   )
   check('公开导出文件名不带设备名', !/FoodCrime/.test(publicExport.payload.data.filename), publicExport.payload.data.filename)
@@ -452,7 +495,7 @@ try {
   const badImport = await callRoute(routes, 'import', { content: 'not json' })
   check('非法文件被拒绝', badImport.payload.ok === false && badImport.payload.error.code === 'bad-file')
 
-  const sneaky = { snapshot: JSON.parse(exported.payload.data.content).snapshot }
+  const sneaky = JSON.parse(exported.payload.data.content)
   sneaky.snapshot.files['evil.txt'] = { sha256: 'x', size: 1, content: 'boom' }
   const sneakyPreview = await callRoute(routes, 'import', { content: JSON.stringify(sneaky) })
   check(
@@ -461,11 +504,29 @@ try {
     JSON.stringify(sneakyPreview.payload).slice(0, 200),
   )
 
+  const bareSnapshot = await callRoute(routes, 'import', {
+    content: JSON.stringify({ snapshot: JSON.parse(exported.payload.data.content).snapshot }),
+  })
+  check('拒绝没有封套的裸快照', bareSnapshot.payload.ok === false && bareSnapshot.payload.error.code === 'bad-file', JSON.stringify(bareSnapshot.payload).slice(0, 160))
+  check('完整迁移预览要求确认 !!js 风险', importPreview.payload.data.requiresAck === true && importPreview.payload.data.hasPatch === true)
+  const noAck = await callRoute(routes, 'import', {
+    content: exported.payload.data.content,
+    fileName: 'friend.json',
+    apply: true,
+    force: true,
+  })
+  check(
+    '完整迁移导入缺少 acknowledgeRisk 被拒绝',
+    noAck.payload.ok === false && noAck.payload.error.code === 'risk-unacknowledged',
+    JSON.stringify(noAck.payload).slice(0, 180),
+  )
+
   const imported = await callRoute(routes, 'import', {
     content: exported.payload.data.content,
     fileName: 'friend.json',
     apply: true,
     force: true,
+    acknowledgeRisk: true,
   })
   check('导入成功并留下备份', imported.payload.ok === true && Boolean(imported.payload.data.backupPath), JSON.stringify(imported.payload).slice(0, 240))
   const cPatch = await readFile(join(profileC, 'cordis.patch.yml'), 'utf8')
@@ -521,6 +582,61 @@ try {
 
   const sameAgain = await callRoute(routes, 'import', { content: exported.payload.data.content })
   check('本地已一致时不需要强制确认', sameAgain.payload.data.requiresForce === false)
+
+  // Legacy public list containing a path must not auto-install or echo it.
+  const legacyPublic = {
+    format: 'dsh-profile-sync',
+    version: 1,
+    tier: 'public',
+    plugins: [{ name: 'legacy-local-plugin', version: 'link:D:/Users/Alice/private/plugin' }],
+  }
+  const legacyPreview = await callRoute(routes, 'import', { content: JSON.stringify(legacyPublic) })
+  check(
+    '旧公开清单里的路径版本被置空且不自动安装',
+    legacyPreview.payload.ok === true &&
+      legacyPreview.payload.data.file.plugins[0].version === null &&
+      legacyPreview.payload.data.missing.some((entry) => entry.name === 'legacy-local-plugin' && entry.installable === false) &&
+      !String(legacyPreview.payload.data.manualPrompt).includes('Alice'),
+    JSON.stringify(legacyPreview.payload).slice(0, 220),
+  )
+
+  const backupsStatus = await callRoute(routes, 'status')
+  check(
+    '状态返回备份列表',
+    Array.isArray(backupsStatus.payload.data.backups) && backupsStatus.payload.data.backups.length >= 2,
+    JSON.stringify(backupsStatus.payload.data.backups).slice(0, 200),
+  )
+  const oldestBackup = backupsStatus.payload.data.backups[backupsStatus.payload.data.backups.length - 1]
+  const restoredRoute = await callRoute(routes, 'restore', { id: oldestBackup.id })
+  check(
+    '恢复旧备份会先备份当前状态并写回旧文件',
+    restoredRoute.payload.ok === true &&
+      restoredRoute.payload.data.restored.includes('cordis.patch.yml') &&
+      Boolean(restoredRoute.payload.data.backupPath) &&
+      (await readFile(join(profileC, 'cordis.patch.yml'), 'utf8')) === 'C: 1\n',
+    JSON.stringify(restoredRoute.payload).slice(0, 240),
+  )
+  const badRestore = await callRoute(routes, 'restore', { id: '../escape' })
+  check('非法备份 ID 被拒绝', badRestore.payload.ok === false && badRestore.payload.error.code === 'invalid-backup-id', JSON.stringify(badRestore.payload).slice(0, 160))
+  const latestBeforeRestore = backupsStatus.payload.data.backups[0]
+  const restoredTool = await machine.tools.profile_sync.execute({ action: 'restore', backupId: latestBeforeRestore.id }, {})
+  check('Agent 工具 restore 与路由同源', restoredTool.ok === true && restoredTool.restored.includes('cordis.patch.yml'), JSON.stringify(restoredTool).slice(0, 160))
+
+  const noopImport = await callRoute(routes, 'import', {
+    content: exported.payload.data.content,
+    fileName: 'friend.json',
+    apply: true,
+    force: true,
+    acknowledgeRisk: true,
+  })
+  check(
+    '内容一致时不写文件且不提示重启',
+    noopImport.payload.ok === true &&
+      Array.isArray(noopImport.payload.data.written) &&
+      noopImport.payload.data.written.length === 0 &&
+      noopImport.payload.data.restartRequired === false,
+    JSON.stringify(noopImport.payload).slice(0, 240),
+  )
   // Mode selection: three ways, remembered server-side
   process.env.DSH_HOME = homeA
   process.env.DSH_PROFILE_DIR = profileA
@@ -608,8 +724,24 @@ try {
   })
   check('伪造 Host: app 的网站请求被拒绝', shellSpoof.status === 403, `${shellSpoof.status}`)
 
+  for (const host of ['127.attacker.com', '127.0.0.1.nip.io', '10.attacker.com', '192.168.attacker.com', '172.16.attacker.com', 'evil.local']) {
+    const probe = await rawRoute(`host-prefix:${host}`, {
+      url: '/profile-sync/api/status',
+      method: 'GET',
+      headers: { host },
+    })
+    check(`Host 前缀绕过被拒绝：${host}`, probe.status === 403, `${probe.status}`)
+  }
+  const shellBadHost = await rawRoute('shell-bad-host', {
+    url: '/profile-sync/api/status',
+    method: 'GET',
+    headers: { host: 'attacker.example', origin: 'dsh-app://app' },
+  })
+  check('dsh-app 来源也不能配任意 Host', shellBadHost.status === 403, `${shellBadHost.status}`)
+
   // ── untrusted snapshot hardening ──
-  const hostile = JSON.parse(exported.payload.data.content).snapshot
+  const hostileEnvelope = JSON.parse(exported.payload.data.content)
+  const hostile = hostileEnvelope.snapshot
   hostile.files['package.json'] = {
     sha256: 'x',
     size: 1,
@@ -623,7 +755,7 @@ try {
       dsh: { profile: { bundles: [] } },
     }),
   }
-  const hostilePreview = await callRoute(routes, 'import', { content: JSON.stringify({ snapshot: hostile }) })
+  const hostilePreview = await callRoute(routes, 'import', { content: JSON.stringify(hostileEnvelope) })
   const planned = hostilePreview.payload.data.missing ?? []
   const gitDep = planned.find((entry) => entry.name === 'evil.sh')
   check('git 依赖不会被自动安装', gitDep?.installable === false, JSON.stringify(gitDep))
@@ -632,12 +764,25 @@ try {
   const okDep = planned.find((entry) => entry.name === 'ok-plugin')
   check('普通 registry 版本仍可自动安装', okDep?.installable === true, JSON.stringify(okDep))
 
+  const invalidUrl = await rawRoute('invalid-url', {
+    url: '/profile-sync/api/settings',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ serverUrl: 'not a url' }),
+  })
+  check('非法服务地址被拒绝', invalidUrl.status === 400 && invalidUrl.payload.error.code === 'invalid-url', JSON.stringify(invalidUrl.payload).slice(0, 160))
+
   const weakKey = await rawRoute('weak-key', {
     url: '/profile-sync/api/settings',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ syncKey: 'abc' }),
+    body: JSON.stringify({ syncKey: 'abc', serverUrl: 'http://example.invalid:1' }),
   })
   check('过短的同步密钥被拒绝', weakKey.status === 400 && weakKey.payload.error.code === 'weak-key', JSON.stringify(weakKey.payload).slice(0, 120))
+  const afterWeak = await callRoute(routes, 'status')
+  check(
+    '弱密钥失败时地址不会被部分保存',
+    afterWeak.payload.data.settings.serverUrl !== 'http://example.invalid:1',
+    JSON.stringify(afterWeak.payload.data.settings),
+  )
 } finally {
   await server.close()
   await rm(work, { recursive: true, force: true })

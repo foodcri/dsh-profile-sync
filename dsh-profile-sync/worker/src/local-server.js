@@ -7,7 +7,7 @@
 import { createServer } from 'node:http'
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createHandler } from './handler.js'
+import { createHandler, MAX_BODY_BYTES } from './handler.js'
 
 /** Keys are hex/colon safe; encode anyway so a stray value cannot escape the dir. */
 function fileFor(dataDir, key) {
@@ -41,7 +41,12 @@ export function createLocalKv(dataDir) {
       const names = []
       for (const entry of entries) {
         if (!entry.endsWith('.json')) continue
-        const key = decodeURIComponent(entry.slice(0, -'.json'.length))
+        let key
+        try {
+          key = decodeURIComponent(entry.slice(0, -'.json'.length))
+        } catch {
+          continue
+        }
         if (key.startsWith(prefix)) names.push(key)
       }
       return names
@@ -63,7 +68,16 @@ export async function startLocalServer({ port, dataDir, host = '127.0.0.1' }) {
       let body
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         const chunks = []
-        for await (const chunk of req) chunks.push(chunk)
+        let total = 0
+        for await (const chunk of req) {
+          total += chunk.length
+          if (total > MAX_BODY_BYTES) {
+            res.writeHead(413, { 'content-type': 'application/json; charset=utf-8' })
+            res.end(JSON.stringify({ ok: false, error: { code: 'too-large', message: `body exceeds ${MAX_BODY_BYTES} bytes` } }))
+            return
+          }
+          chunks.push(chunk)
+        }
         body = Buffer.concat(chunks)
       }
       const request = new Request(url, {

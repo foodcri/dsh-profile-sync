@@ -30,6 +30,10 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       # No dependencies to install: the plugin uses Node built-ins only.
       - name: Syntax check
         run: |
@@ -38,11 +42,17 @@ jobs:
           node --check lib/core.js
           node --check worker/src/handler.js
           node --check worker/src/local-server.js
+          node --check worker/src/index.js
           node --check worker/dev-server.js
           node --check test/e2e.mjs
 
       - name: Validate manifests
         run: node -e "for (const f of ['package.json','locale/en.json','locale/zh.json']) JSON.parse(require('node:fs').readFileSync(f,'utf8')); console.log('ok')"
+        working-directory: dsh-profile-sync
+
+      - name: Validate wrangler.toml
+        run: python -c "import tomllib; tomllib.load(open('worker/wrangler.toml','rb')); print('ok')"
 
       - name: End-to-end checks
         run: node test/e2e.mjs
+        working-directory: dsh-profile-sync

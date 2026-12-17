@@ -88,7 +88,7 @@ client.js           Browser half — the panel (no build step)
 lib/core.js         Pure functions — hashing, diffing, snapshot validation
 worker/src/         Sync service: shared handler, Worker entry, Node server
 worker/dev-server.js  Run the service locally or self-host it
-test/e2e.mjs        54 end-to-end checks
+test/e2e.mjs        90 end-to-end checks
 ```
 
 ## Development
