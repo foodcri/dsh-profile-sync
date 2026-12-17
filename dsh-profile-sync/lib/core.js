@@ -55,14 +55,25 @@ export async function readProfileFiles(profileDir) {
 }
 
 /**
- * The digest of one set of files: order-independent, content-addressed.
- * `null` entries (a file absent on this machine) are part of the digest so a
- * missing optional file is still a difference.
+ * The digest of one set of files: order-independent, content-addressed over
+ * the files that are present. A `null`/missing entry is simply absent, so a
+ * partial snapshot and a machine that has extra untouched files can still
+ * compare equal on the files the snapshot carries.
  */
 export function digestOf(files) {
   const lines = Object.keys(files)
+    .filter((name) => files[name] !== null && files[name] !== undefined)
     .sort()
-    .map((name) => `${name}:${files[name] === null ? '-' : hashText(files[name])}`)
+    .map((name) => `${name}:${hashText(files[name])}`)
+  return hashText(lines.join('\n'))
+}
+
+/** Same digest, computed from already-hashed per-file values (`name -> sha256`). */
+export function digestFromHashes(hashes) {
+  const lines = Object.keys(hashes)
+    .filter((name) => typeof hashes[name] === 'string')
+    .sort()
+    .map((name) => `${name}:${hashes[name]}`)
   return hashText(lines.join('\n'))
 }
 
@@ -182,7 +193,7 @@ export async function listBackups(backupRoot) {
 
 /** Restore the synced files from one existing backup directory. */
 export async function restoreBackup({ profileDir, backupRoot, id }) {
-  const safe = typeof id === 'string' && /^[A-Za-z0-9._-]+$/.test(id) && !id.includes('..')
+  const safe = typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) && !id.includes('..')
   if (!safe) throw new Error('invalid-backup-id')
   const dir = join(backupRoot, id)
   if (!(await stat(dir).then((info) => info.isDirectory()).catch(() => false))) throw new Error('backup-not-found')
@@ -235,23 +246,22 @@ export async function applySnapshot({ profileDir, snapshot }) {
 
 /**
  * The sync state of this machine relative to the stored snapshot.
- * `remoteDigest` catches the case where the remote revision is unchanged but
- * its content is not ours (for example a lost concurrent write).
- * @param {{localDigest: string, lastDigest?: string, lastRevision?: number, remoteRevision?: number, remoteDigest?: string, remoteExists: boolean}} input
+ *
+ * `remoteMatchesLocal` / `remoteMatchesLast` are computed by comparing the
+ * remote snapshot's own file set with local content and with the last synced
+ * per-file hashes; comparing whole digests directly breaks partial snapshots.
+ * @param {{localDigest: string, lastDigest?: string, lastRevision?: number, remoteRevision?: number, remoteExists: boolean, remoteMatchesLocal?: boolean, remoteMatchesLast?: boolean}} input
  */
 export function syncStateOf(input) {
-  const { localDigest, lastDigest, lastRevision, remoteRevision, remoteDigest, remoteExists } = input
-  if (!remoteExists && lastDigest === undefined) return 'empty'
-  if (remoteExists && lastDigest === undefined) return 'never-synced'
+  const { localDigest, lastDigest, lastRevision, remoteRevision, remoteExists, remoteMatchesLocal, remoteMatchesLast } = input
+  if (!remoteExists) return lastDigest === undefined ? 'empty' : 'remote-missing'
+  if (lastDigest === undefined) return 'never-synced'
   const localChanged = localDigest !== lastDigest
-  const digestMismatch = remoteExists && typeof remoteDigest === 'string' && remoteDigest !== localDigest
-  const remoteChanged =
-    (remoteExists && remoteRevision !== lastRevision) ||
-    (digestMismatch && remoteDigest !== lastDigest)
-  if (localChanged && remoteChanged) return 'diverged'
-  if (localChanged) return 'local-ahead'
-  if (remoteChanged) return 'remote-ahead'
-  if (digestMismatch) return 'diverged'
+  const remoteChanged = remoteRevision !== lastRevision || remoteMatchesLast === false
+  if (!localChanged && !remoteChanged) return remoteMatchesLocal === false ? 'diverged' : 'in-sync'
+  if (localChanged && remoteChanged) return remoteMatchesLocal === true ? 'in-sync' : 'diverged'
+  if (localChanged) return remoteMatchesLocal === true ? 'in-sync' : 'local-ahead'
+  if (remoteChanged) return remoteMatchesLocal === true ? 'in-sync' : 'remote-ahead'
   return 'in-sync'
 }
 
@@ -509,6 +519,9 @@ export function parseSnapshotFile(text) {
     }
   }
   if (Object.keys(files).length === 0) return { problem: '快照里没有可导入的文件' }
+  if (parsed.tier === 'team' && files['cordis.patch.yml'] !== undefined) {
+    return { problem: '团队分享档不能包含 cordis.patch.yml' }
+  }
 
   const contents = Object.fromEntries(Object.entries(files).map(([name, entry]) => [name, entry.content]))
   const snapshot = {

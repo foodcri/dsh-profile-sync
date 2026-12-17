@@ -71,5 +71,5 @@ sanitized before they reach it.
 
 ## Reporting
 
-Open a private security advisory on the repository, or email the maintainer
-listed in `package.json`. Please do not open a public issue for a vulnerability.
+Open a private security advisory on the repository. Please do not open a public
+issue for a vulnerability.

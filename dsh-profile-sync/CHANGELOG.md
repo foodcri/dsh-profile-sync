@@ -3,6 +3,50 @@
 All notable changes to this plugin. Versions follow the `version` field in
 `dsh-profile-sync/package.json`.
 
+## 0.7.1 — 2026-12-18
+
+Round-2 convergence fixes (three new P0s found by re-testing 0.7.0):
+- **Remote missing**: new `remote-missing` state when local has a sync record
+  but remote is empty (deleted, new key/address); push is enabled instead of
+  `in-sync` disabling both buttons. Sync state is now bound to the namespace
+  in `state.json` (legacy records without a namespace are accepted once).
+- **Partial snapshots converge**: digests ignore absent files; sync state
+  compares remote files against local content and the last per-file hashes
+  instead of whole-pack digests, so a snapshot carrying fewer files no longer
+  stays `remote-ahead` forever.
+- **Preview → apply TOCTOU**: `expectedRemoteRevision` added to the apply route
+  and sent by the panel (alongside `expectedLocalDigest`); stale previews return
+  `stale-preview` and clear the old preview. The agent tool can pass them too.
+
+Other fixes:
+- Restore validates the backup id and existence (rejects `.`, `..`, missing)
+  before backing up/pruning; restore no longer clears the new key; backups show
+  relative time; panel list feedback anchored to the section that triggered it
+  (settings/actions/backups/share) with old notice clearing; result block is
+  placed next to the triggering area.
+- `fileNote` is no longer rendered; file mode has a single hint + one actions
+  pointer; public export/import skips `@deepseek-ai/*` built-in bundles and
+  local selected bundles, marks non-registry entries name-only; `tier: team`
+  envelopes carrying `cordis.patch.yml` are rejected as `bad-file`.
+- Test connection accepts an unsaved form `syncKey` as well as the URL; empty
+  URL in pairing copy gives a clear hint; copy failures on prompt/command show
+  errors; `.md` download sends `text/markdown`; refresh button no longer fires
+  two `/status` requests.
+- Loading state (`status === null`) shows "Checking…" and disables
+  generate/save/test/preview/push/apply; weak key/settings validation happens
+  before any write and requires a credentials service (no partial saves).
+- Worker entry caches the handler per `env` so the per-namespace write lock is
+  shared across requests in an isolate (concurrency test with fake KV: one 200
+  + one 409). Worker body limit counts UTF-8 bytes; local multi-byte body 413.
+- IPv6 `[::1]` handled in Host/origin parsing, dev-server URL display and mode
+  detection; `--host 0.0.0.0` added to README/GUIDE commands; English GUIDE
+  updated for 0.7.1 (pairing/restore/risk ack/state table); SECURITY drops the
+  dead email reference; locale zh no longer says "auto"; CHANGELOG claims made
+  true (no fake fileNote/Worker/coverage claims).
+- e2e: **106/106** (new: remote-missing, partial snapshot convergence, stale
+  expectedRemoteRevision, Worker cache concurrency, team+patch rejection,
+  built-in skip, IPv6 host/origin, restore '.'/missing no side effects).
+
 ## 0.7.0 — 2026-12-18
 
 **Breaking:** file import accepts only the `dsh-profile-sync` envelope

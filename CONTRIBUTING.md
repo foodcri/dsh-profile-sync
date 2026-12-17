@@ -23,8 +23,8 @@ dependency.
 
 ```bash
 cd dsh-profile-sync
-node test/e2e.mjs          # 54 checks: sync, conflicts, export/import, security
-node worker/dev-server.js --port 8787 --data ./.dev-data   # local sync service
+node test/e2e.mjs          # 106 checks: sync, conflicts, export/import, security
+node worker/dev-server.js --host 127.0.0.1 --port 8787 --data ./.dev-data   # local sync service
 ```
 
 The end-to-end script spins the real handler up on a loopback port, loads the

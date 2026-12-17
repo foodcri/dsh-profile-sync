@@ -64,9 +64,11 @@ const loopbackOnly = options.host === '127.0.0.1' || options.host === 'localhost
 if (loopbackOnly) {
   console.log(`[dsh-profile-sync] dev server: ${url}`)
 } else {
-  console.log(`[dsh-profile-sync] dev server listening on ${options.host}:${actualPort}`)
+  const optionsHost = options.host
+  console.log(`[dsh-profile-sync] dev server listening on ${optionsHost}:${actualPort}`)
   for (const ip of options.host === '0.0.0.0' ? lanAddresses() : [options.host]) {
-    console.log(`[dsh-profile-sync] reachable at: http://${ip}:${actualPort}`)
+    const display = ip.includes(':') && !ip.startsWith('[') ? `[${ip}]` : ip
+    console.log(`[dsh-profile-sync] reachable at: http://${display}:${actualPort}`)
   }
   console.warn('[dsh-profile-sync] WARNING: plain HTTP exposes the sync key on the network. Use HTTPS (Caddy/Nginx) or Tailscale for untrusted networks.')
 }

@@ -37,6 +37,12 @@ The plugin is a DSH bundle. Install it as a local directory or a git dependency:
 Plugins → Add plugin → local directory → <path to dsh-profile-sync>
 ```
 
+Or from the Discover tab with the repository index:
+
+```
+https://raw.githubusercontent.com/foodcri/dsh-profile-sync/main/market/index.json
+```
+
 then restart DSH. The bundle's page under **Plugins** carries the panel.
 
 ## What it does
@@ -54,16 +60,20 @@ then restart DSH. The bundle's page under **Plugins** carries the panel.
   when the spec is a plain registry version. Anything else (`link:` dirs, git
   URLs) is reported with a **copy-ready install prompt** you can paste into a DSH
   conversation.
-- **File-based sharing in three tiers**: **Full migration** exports all three
-  files and shows a checklist of `apiKeyEnv` credentials to re-enter after
-  import, **Team share** drops `cordis.patch.yml` so the receiver keeps their
-  own model setup, keys and UI/plugin preferences, and **Public list** exports
-  only plugin names and registry versions — as importable JSON plus a readable
-  Markdown list. Importing a public list installs missing plugins without
-  overwriting your config with a snapshot (plugin installation may update the
-  plugin list and dependencies).
-- **An agent tool**, `profile_sync`, with `status` / `push` / `pull` / `apply`
-  — the same functions the panel calls.
+- **Three export tiers** (default **Team share**): **Full migration** exports
+  all three files and shows a checklist of `apiKeyEnv` credentials to re-enter
+  after import (and requires a second confirmation / `!!js` risk ack on import),
+  **Team share** drops `cordis.patch.yml` and strips device id/name so the
+  receiver keeps their own model setup, keys and UI/plugin preferences, and
+  **Public list** exports only plugin names and registry versions — as
+  importable JSON plus a readable Markdown list. Built-in bundles are skipped
+  on import; non-registry entries stay name-only and are never auto-installed.
+- **Backups and rollback**: every apply/import backs up the 3 config files
+  (last 20 kept). The panel lists backups with one-click restore (a pre-restore
+  backup is written first; installed plugins are not uninstalled), and the
+  `profile_sync` tool exposes the same `restore` action plus `backupId`.
+- **An agent tool**, `profile_sync`, with `status` / `push` / `pull` / `apply` /
+  `restore` — the same functions the panel calls.
 
 ## Safety
 

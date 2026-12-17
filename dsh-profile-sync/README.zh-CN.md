@@ -58,7 +58,7 @@ npx wrangler deploy
 ### 自建（任意能跑 Node 的机器）
 
 ```bash
-node worker/dev-server.js --port 8787 --data /var/lib/dsh-profile-sync
+node worker/dev-server.js --host 0.0.0.0 --port 8787 --data /var/lib/dsh-profile-sync
 # 想让它开机自启就用 systemd / pm2 / nssm
 ```
 
@@ -97,17 +97,19 @@ node worker/dev-server.js --port 8787 --data /var/lib/dsh-profile-sync
 
 ## 4. 状态与冲突
 
-`state` 有五种：
+`state` 有六种：
 
 | state | 含义 | 建议 |
 | --- | --- | --- |
 | `empty` | 本地无记录、远端无快照 | 推送 |
+| `remote-missing` | 本地有同步记录，但远端没有快照（被删、换密钥或换地址） | 推送 |
 | `never-synced` | 远端有快照，本机从未同步 | 预览后确认应用 |
 | `local-ahead` | 本机改过，远端没变 | 推送 |
 | `remote-ahead` | 远端改过，本机没变 | 应用 |
 | `diverged` | 两端都改过 | 先预览，确认要哪边；确认后 `force` |
 
 `diverged` 时插件不会自作主张合并：`cordis.patch.yml` 里可能有 `!!js` 表达式和别人写的注释，自动合并比覆盖更危险。
+`cordis.patch.yml` 还可能在启动时被求值：**应用来路不明的快照等同于运行对方的代码**。完整迁移导入必须勾选风险确认；只导入自己的另一台电脑或完全信任的人给的文件。
 
 ### 面板里的差异与冲突
 
@@ -160,7 +162,7 @@ node worker/dev-server.js --port 8787 --data /var/lib/dsh-profile-sync
 | 插件页没有面板、工具列表里也没有 `profile_sync` | 看 `~/.dsh/dsh-profile-sync/apply.log`：有 `apply: ok` 说明已激活，没有则说明 host 半没挂上（通常是重启后服务就绪顺序问题，v0.3.1 起用 `inject` 声明依赖，重启即恢复） |
 | `401 unauthorized` / `namespace does not match this key` | 两台机器的同步密钥不一致 |
 | 两台机器命名空间不同 | 确认都登录了同一个 DeepSeek 账号；未登录时用 `unbound` 命名空间 |
-| 推送时要求确认 | 远端已有快照或本机从未同步，确认即可（会先备份） |
+| 推送时要求确认 | 远端已有快照、本机从未同步或两端都改过；确认后会用本机配置覆盖远端（本机文件不变，也不生成本地备份） |
 | 应用后插件没生效 | 重启 DSH |
 | 直接 curl 面板接口返回 403 | 正常：面板路由只接受 DSH 页面同源请求 |
 
@@ -168,7 +170,7 @@ node worker/dev-server.js --port 8787 --data /var/lib/dsh-profile-sync
 
 开发机实测（2026-11-22）：
 
-- `node test/e2e.mjs` → 90/90 通过：推送/预览/确认/应用/备份回滚（列表、恢复、Agent 工具 restore）、local-ahead 与 diverged 防护、三档导出（默认团队分享、团队档去设备名/ID、完整迁移风险确认、公开清单只留名称与 registry 版本）、`!!js` 明确确认、凭据清单、信任 Host 前缀绕过拒绝、非合法封套拒绝、弱密钥/非法 URL 原子校验、并发推送 409、文件方式不探测远端、Desktop shell 来源放行。
+- `node test/e2e.mjs` → 106/106 通过：推送/预览/确认/应用/备份回滚（列表、恢复、Agent 工具 restore、非法/不存在备份不产生副作用）、local-ahead 与 diverged 防护、`remote-missing`（远端被删/换密钥后可推送）、部分快照收敛与 `expectedRemoteRevision` 过期拒绝、三档导出（默认团队分享、团队档去设备名/ID、伪造 team+patch 被拒、完整迁移风险确认、公开清单只留名称与 registry 版本且跳过内置 bundle）、`!!js` 明确确认、凭据清单、精确 IP Host 白名单（IPv4 前缀绕过与 IPv6 `[::1]`）、非合法封套拒绝、弱密钥/非法 URL 原子校验、Worker 入口缓存后并发 409、文件方式不探测远端、Desktop shell 来源放行。
 - 真机：面板保存设置 → 生成密钥 → 测试连接 → 推送本机成功；快照含 3 个文件（`package.json` 1191B、`cordis.patch.yml` 19095B、`pnpm-workspace.yaml` 563B）、12 个依赖、18 个 bundle；应用前后本地 digest 完全一致。
 - 面板在 DSH 插件详情页正常显示（用户确认）。
 - 冲突视图真机验证：在测试后端里造了一次「远端多改一行」，面板把状态切到「远端有更新」、自动列出 `cordis.patch.yml` 标为「仅远端改」，「看差异」里显示 `+# …` 那一行（用户确认）；随后把远端快照还原，远端/本地/记录三方 digest 重新一致（`a761530b…`）。

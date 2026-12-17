@@ -2,10 +2,23 @@
  * Cloudflare Worker entry for the DSH profile sync service.
  *
  * Bindings: KV namespace `SYNC` (wrangler.toml).
- * The KV adapter below normalizes Cloudflare's cursive list API to the plain
- * string[] the shared handler expects.
+ * The handler is cached per env object so its per-namespace write lock spans
+ * requests in the same isolate (Cloudflare KV still has no cross-isolate CAS;
+ * the lock is best-effort, see SECURITY/README).
  */
 import { createHandler } from './handler.js'
+
+const handlers = new WeakMap()
+
+function kvFor(env) {
+  const kv = env.SYNC
+  return {
+    get: (key) => kv.get(key),
+    put: (key, value) => kv.put(key, value),
+    delete: (key) => kv.delete(key),
+    list: (prefix) => listAll(kv, prefix),
+  }
+}
 
 async function listAll(kv, prefix) {
   const names = []
@@ -19,14 +32,17 @@ async function listAll(kv, prefix) {
   return names
 }
 
+function handlerFor(env) {
+  let handler = handlers.get(env)
+  if (handler === undefined) {
+    handler = createHandler(kvFor(env))
+    handlers.set(env, handler)
+  }
+  return handler
+}
+
 export default {
   async fetch(request, env) {
-    const kv = {
-      get: (key) => env.SYNC.get(key),
-      put: (key, value) => env.SYNC.put(key, value),
-      delete: (key) => env.SYNC.delete(key),
-      list: (prefix) => listAll(env.SYNC, prefix),
-    }
-    return createHandler(kv)(request)
+    return handlerFor(env)(request)
   },
 }

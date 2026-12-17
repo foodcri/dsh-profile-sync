@@ -73,7 +73,7 @@ async function readJson(request) {
   } catch {
     return { error: fail(400, 'bad-body', 'unreadable request body') }
   }
-  if (text.length > MAX_BODY_BYTES) {
+  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
     return { error: fail(413, 'too-large', `body exceeds ${MAX_BODY_BYTES} bytes`) }
   }
   try {

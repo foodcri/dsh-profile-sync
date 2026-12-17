@@ -99,9 +99,10 @@ export async function startLocalServer({ port, dataDir, host = '127.0.0.1' }) {
   })
   const address = server.address()
   const actualPort = address !== null && typeof address === 'object' ? address.port : port
+  const displayHost = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host
   return {
     server,
-    url: `http://${host}:${actualPort}`,
+    url: `http://${displayHost}:${actualPort}`,
     close: () => new Promise((resolveDone) => server.close(() => resolveDone())),
   }
 }

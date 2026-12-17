@@ -783,6 +783,158 @@ try {
     afterWeak.payload.data.settings.serverUrl !== 'http://example.invalid:1',
     JSON.stringify(afterWeak.payload.data.settings),
   )
+
+  // ── 0.7.1 regressions from round-2 review ────────────────────────────────
+  const teamWithPatch = JSON.parse(teamExport.payload.data.content)
+  teamWithPatch.snapshot.files['cordis.patch.yml'] = { content: 'sneaky: true\n' }
+  const rejectedTeam = await callRoute(routes, 'import', { content: JSON.stringify(teamWithPatch) })
+  check(
+    '团队分享档携带 cordis.patch.yml 被拒绝',
+    rejectedTeam.payload.ok === false && rejectedTeam.payload.error.code === 'bad-file',
+    JSON.stringify(rejectedTeam.payload).slice(0, 160),
+  )
+
+  const builtinList = {
+    format: 'dsh-profile-sync',
+    version: 1,
+    tier: 'public',
+    plugins: [{ name: '@deepseek-ai/dsh-base', version: null }],
+  }
+  const builtinPreview = await callRoute(routes, 'import', { content: JSON.stringify(builtinList) })
+  check(
+    '公开清单里的内置 bundle 不列为待装/不要求确认',
+    builtinPreview.payload.ok === true &&
+      builtinPreview.payload.data.missing.length === 0 &&
+      builtinPreview.payload.data.requiresForce === false,
+    JSON.stringify(builtinPreview.payload).slice(0, 220),
+  )
+
+  process.env.DSH_HOME = homeC
+  process.env.DSH_PROFILE_DIR = profileC
+  const backupsBeforeBadRestore = (await callRoute(routes, 'status')).payload.data.backups.length
+  const dotRestore = await callRoute(routes, 'restore', { id: '.' })
+  check('restore 拒绝 "." 备份 ID', dotRestore.payload.ok === false && dotRestore.payload.error.code === 'invalid-backup-id', JSON.stringify(dotRestore.payload).slice(0, 160))
+  const missingRestore = await callRoute(routes, 'restore', { id: '1999-01-01T00-00-00-000Z' })
+  check('restore 不存在的备份返回 backup-not-found 且不新增备份', missingRestore.payload.ok === false && missingRestore.payload.error.code === 'backup-not-found')
+  const backupsAfterBadRestore = (await callRoute(routes, 'status')).payload.data.backups.length
+  check('restore 失败不产生/淘汰备份', backupsAfterBadRestore === backupsBeforeBadRestore, `${backupsBeforeBadRestore} → ${backupsAfterBadRestore}`)
+
+  const ipv6Status = await rawRoute('ipv6-host', {
+    url: '/profile-sync/api/status',
+    method: 'GET',
+    headers: { host: '[::1]:5599' },
+  })
+  check('IPv6 [::1] Host 放行', ipv6Status.status === 200, `${ipv6Status.status}`)
+  const ipv6Origin = await rawRoute('ipv6-origin', {
+    url: '/profile-sync/api/status',
+    method: 'GET',
+    headers: { host: '[::1]:5599', origin: 'http://[::1]:5599' },
+  })
+  check('IPv6 [::1] 同源放行', ipv6Origin.status === 200, `${ipv6Origin.status}`)
+
+  // Partial snapshot: source has only package.json; target has all 3 files.
+  const homeE = join(work, 'home-e')
+  const profileE = join(homeE, 'profiles', 'desktop')
+  await mkdir(profileE, { recursive: true })
+  const partialPkg = JSON.stringify({ name: 'partial', dependencies: {}, dsh: { profile: { bundles: [] } } }, null, 2) + '\n'
+  await writeFile(join(profileE, 'package.json'), partialPkg, 'utf8')
+  process.env.DSH_HOME = homeE
+  process.env.DSH_PROFILE_DIR = profileE
+  await callRoute(routes, 'settings', { serverUrl, syncKey: key.payload.data.key })
+  const partialPush = await callRoute(routes, 'push', { force: true })
+  check('部分快照来源推送成功', partialPush.payload.ok === true, JSON.stringify(partialPush.payload).slice(0, 180))
+
+  const homeF = join(work, 'home-f')
+  const profileF = join(homeF, 'profiles', 'desktop')
+  await mkdir(profileF, { recursive: true })
+  await writeFile(join(profileF, 'package.json'), partialPkg, 'utf8')
+  await writeFile(join(profileF, 'cordis.patch.yml'), 'F: 1\n', 'utf8')
+  await writeFile(join(profileF, 'pnpm-workspace.yaml'), 'packages:\n  - "."\n', 'utf8')
+  process.env.DSH_HOME = homeF
+  process.env.DSH_PROFILE_DIR = profileF
+  await callRoute(routes, 'settings', { serverUrl, syncKey: key.payload.data.key })
+  const fPreview = await callRoute(routes, 'pull', {})
+  const remoteRev = fPreview.payload.data.remote.revision
+  const wrongRev = await callRoute(routes, 'pull', { apply: true, force: true, expectedRemoteRevision: remoteRev + 999 })
+  check(
+    '应用时 expectedRemoteRevision 不匹配返回 stale-preview',
+    wrongRev.payload.ok === false && wrongRev.payload.error.code === 'stale-preview',
+    JSON.stringify(wrongRev.payload).slice(0, 180),
+  )
+  const fApply = await callRoute(routes, 'pull', {
+    apply: true,
+    force: true,
+    expectedRemoteRevision: remoteRev,
+    expectedLocalDigest: fPreview.payload.data.local.digest,
+  })
+  check('部分快照应用成功且不写入本地多出的文件', fApply.payload.ok === true && !fApply.payload.data.written.includes('cordis.patch.yml'), JSON.stringify(fApply.payload).slice(0, 200))
+  const fStatus = await callRoute(routes, 'status')
+  check(
+    '部分快照应用后状态为 in-sync（不永久 remote-ahead）',
+    fStatus.payload.data.state === 'in-sync' && fStatus.payload.data.remote !== null,
+    JSON.stringify({ state: fStatus.payload.data.state, remote: fStatus.payload.data.remote?.revision }),
+  )
+  check('部分快照应用保留本地多出的 patch 文件', (await readFile(join(profileF, 'cordis.patch.yml'), 'utf8')) === 'F: 1\n')
+
+  // Worker entry: handler must be cached per env so its write lock serializes
+  // concurrent requests inside one isolate.
+  const workerModule = (await import(pathToFileURL(join(root, 'worker', 'src', 'index.js')).href)).default
+  const handlerModule = await import(pathToFileURL(join(root, 'worker', 'src', 'handler.js')).href)
+  const wKey = 'worker-test-key-1234567890'
+  const wNs = await handlerModule.namespaceFor('acct-worker', wKey)
+  const mem = new Map()
+  const env = {
+    SYNC: {
+      get: async (k) => (mem.has(k) ? mem.get(k) : null),
+      put: async (k, v) => { mem.set(k, v) },
+      delete: async (k) => { mem.delete(k) },
+      list: async (options) => ({
+        keys: [...mem.keys()].filter((k) => k.startsWith(options.prefix ?? '')).map((name) => ({ name })),
+        list_complete: true,
+      }),
+    },
+  }
+  const workerSnapshot = JSON.parse(exported.payload.data.content).snapshot
+  const workerPut = () =>
+    workerModule.fetch(
+      new Request(`${server.url}/v1/snapshot?account=acct-worker&ns=${wNs}`, {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${wKey}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ baseRevision: 0, snapshot: workerSnapshot }),
+      }),
+      env,
+    )
+  const [w1, w2] = await Promise.all([workerPut(), workerPut()])
+  check(
+    'Worker 入口缓存 handler：并发 PUT 一个 200 一个 409',
+    [w1.status, w2.status].sort().join(',') === '200,409',
+    `${w1.status},${w2.status}`,
+  )
+
+  // Remote deleted while local state exists -> remote-missing.
+  process.env.DSH_HOME = homeF
+  process.env.DSH_PROFILE_DIR = profileF
+  const currentNs = await handlerModule.namespaceFor('acct-e2e', key.payload.data.key)
+  const deleted = await fetch(`${server.url}/v1/snapshot?account=acct-e2e&ns=${currentNs}`, {
+    method: 'DELETE',
+    headers: { authorization: `Bearer ${key.payload.data.key}` },
+  })
+  const deletedStatus = await callRoute(routes, 'status')
+  check(
+    '同命名空间远端被删除后状态为 remote-missing（不是 in-sync）',
+    deleted.status === 200 && deletedStatus.payload.data.remote === null && deletedStatus.payload.data.state === 'remote-missing',
+    JSON.stringify({ state: deletedStatus.payload.data.state, remote: deletedStatus.payload.data.remote }),
+  )
+  // Key rotation switches to a new (empty) namespace; state must not say in-sync.
+  await callRoute(routes, 'keygen', {})
+  const rotatedStatus = await callRoute(routes, 'status')
+  check(
+    '换密钥后远端为空时状态不是 in-sync',
+    rotatedStatus.payload.data.remote === null && rotatedStatus.payload.data.state !== 'in-sync',
+    JSON.stringify({ state: rotatedStatus.payload.data.state, remote: rotatedStatus.payload.data.remote }),
+  )
+  const pushAfterRotate = await callRoute(routes, 'push', {})
+  check('换密钥/远端为空后仍能推送', pushAfterRotate.payload.ok === true && pushAfterRotate.payload.data.revision === 1, JSON.stringify(pushAfterRotate.payload).slice(0, 180))
 } finally {
   await server.close()
   await rm(work, { recursive: true, force: true })
