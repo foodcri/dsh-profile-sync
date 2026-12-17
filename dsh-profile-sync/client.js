@@ -119,10 +119,13 @@ window.__ModuleLoader__.load({
         tierTeam: '② 团队分享',
         tierPublic: '③ 公开清单',
         tierFullHint: '三个配置文件都带上（含 provider / 模型设置、本机配置），换自己另一台电脑时用。',
-        tierTeamHint: '插件清单 + 依赖 + pnpm 工作区，不带 cordis.patch.yml；队友保留自己的模型配置和 API Key。',
-        tierPublicHint: '只有插件名和版本号，不含任何配置、设备名或 profile 信息；可以直接贴到网上或群里。',
+        tierTeamHint: '插件清单 + 依赖 + pnpm 工作区，不带 cordis.patch.yml；队友保留自己的模型配置、API Key，以及界面/插件偏好设置。',
+        tierPublicHint: '只有插件名和版本号，不含任何配置、设备名或 profile 信息；可以导出 JSON 或复制可读的 Markdown 清单发到网上/群里。',
         exportFile: '导出配置文件',
         exportCopy: '复制配置内容',
+        exportMarkdown: '复制可读清单',
+        markdownCopied: '可读清单已复制到剪贴板。',
+        requiredEnvLine: '导入后请在「设置 → 模型」里补上这些凭据（API Key 不随文件走）：{list}',
         exportDone: '已导出 {name}（{tier}：{detail}）。',
         exportDetailFull: '{files} 个文件 · {bundles} 个插件',
         exportDetailTeam: '{files} 个文件（不含 provider 设置）· {bundles} 个插件',
@@ -258,10 +261,13 @@ window.__ModuleLoader__.load({
         tierTeam: '② Team share',
         tierPublic: '③ Public list',
         tierFullHint: 'All three config files, including provider/model settings and machine config. For your own other computer.',
-        tierTeamHint: 'Plugin list + dependencies + pnpm workspace without cordis.patch.yml, so teammates keep their own model setup and API keys.',
-        tierPublicHint: 'Plugin names and versions only — no config, device name or profile info. Safe to post online or in a group chat.',
+        tierTeamHint: 'Plugin list + dependencies + pnpm workspace without cordis.patch.yml; teammates keep their own model setup, API keys and UI/plugin preferences.',
+        tierPublicHint: 'Plugin names and versions only — no config, device name or profile info. Export JSON or copy a readable Markdown list for online posts.',
         exportFile: 'Export config file',
         exportCopy: 'Copy config text',
+        exportMarkdown: 'Copy readable list',
+        markdownCopied: 'Readable list copied to clipboard.',
+        requiredEnvLine: 'After importing, add these credentials under Settings → Models (API keys never travel with the file): {list}',
         exportDone: 'Exported {name} ({tier}: {detail}).',
         exportDetailFull: '{files} files · {bundles} plugins',
         exportDetailTeam: '{files} files (no provider settings) · {bundles} plugins',
@@ -822,6 +828,9 @@ window.__ModuleLoader__.load({
             if (Array.isArray(data.failed) && data.failed.length > 0) {
               parts.push(fmt(t('failedBundles'), { list: data.failed.map((item) => item.name).join(', ') }))
             }
+            if (Array.isArray(data.requiredEnv) && data.requiredEnv.length > 0) {
+              parts.push(fmt(t('requiredEnvLine'), { list: data.requiredEnv.join(', ') }))
+            }
             if (data.restartRequired === true) parts.push(t('restart'))
             return parts.join('\n')
           } catch (failure) {
@@ -852,6 +861,14 @@ window.__ModuleLoader__.load({
           const data = await call('export', { tier: exportTier })
           const okCopy = await copyText(data.content)
           return okCopy ? t('exportCopied') : '复制失败，请改用「导出配置文件」'
+        }, { refresh: false })
+
+      const copyReadable = () =>
+        run('export', async () => {
+          const data = await call('export', { tier: 'public' })
+          if (typeof data.markdown !== 'string' || data.markdown === '') return '没有可读清单内容。'
+          const okCopy = await copyText(data.markdown)
+          return okCopy ? t('markdownCopied') : '复制失败，请改用「导出配置文件」'
         }, { refresh: false })
 
       const beginImport = (content, fileName) =>
@@ -898,6 +915,9 @@ window.__ModuleLoader__.load({
           }
           if (Array.isArray(data.failed) && data.failed.length > 0) {
             parts.push(fmt(t('failedBundles'), { list: data.failed.map((item) => item.name).join(', ') }))
+          }
+          if (Array.isArray(data.requiredEnv) && data.requiredEnv.length > 0) {
+            parts.push(fmt(t('requiredEnvLine'), { list: data.requiredEnv.join(', ') }))
           }
           if (data.restartRequired === true) parts.push(t('restart'))
           return parts.join('\n')
@@ -1206,6 +1226,9 @@ window.__ModuleLoader__.load({
           conflicts.length === 0
             ? null
             : h('div', { style: styles.dangerBox }, fmt(t('conflictWarn'), { list: conflicts.join('、') })),
+          Array.isArray(preview?.requiredEnv) && preview.requiredEnv.length > 0
+            ? h('div', { style: styles.warn }, fmt(t('requiredEnvLine'), { list: preview.requiredEnv.join(', ') }))
+            : null,
           busy === 'preview'
             ? h('div', { style: styles.hint }, t('diffLoading'))
             : rows.length === 0
@@ -1304,6 +1327,9 @@ window.__ModuleLoader__.load({
             { style: styles.row },
             h('button', { type: 'button', style: styles.primary, onClick: exportFile, disabled: busy !== '' }, t('exportFile')),
             h('button', { type: 'button', style: styles.button, onClick: copyExport, disabled: busy !== '' }, t('exportCopy')),
+            exportTier === 'public'
+              ? h('button', { type: 'button', style: styles.button, onClick: copyReadable, disabled: busy !== '' }, t('exportMarkdown'))
+              : null,
             h('input', {
               ref: fileInputRef,
               type: 'file',
@@ -1380,6 +1406,9 @@ window.__ModuleLoader__.load({
                     ),
                 importPreview.kind === 'snapshot' && importPreview.file?.tier === 'team'
                   ? h('div', { style: styles.hint }, t('importTeamHint'))
+                  : null,
+                Array.isArray(importPreview.requiredEnv) && importPreview.requiredEnv.length > 0
+                  ? h('div', { style: styles.warn }, fmt(t('requiredEnvLine'), { list: importPreview.requiredEnv.join(', ') }))
                   : null,
                 Array.isArray(importPreview.file?.ignored) && importPreview.file.ignored.length > 0
                   ? h('div', { style: styles.hint }, fmt(t('importIgnored'), { list: importPreview.file.ignored.join('、') }))

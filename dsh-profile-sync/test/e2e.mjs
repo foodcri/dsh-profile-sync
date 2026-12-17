@@ -383,6 +383,54 @@ try {
     JSON.stringify(publicEnv).slice(0, 240),
   )
   check('公开导出文件名不带设备名', !/FoodCrime/.test(publicExport.payload.data.filename), publicExport.payload.data.filename)
+  check(
+    '公开清单额外提供可读 Markdown',
+    typeof publicExport.payload.data.markdown === 'string' &&
+      publicExport.payload.data.markdown.includes('## DSH 插件清单') &&
+      publicExport.payload.data.markdown.includes(publicEnv.plugins[0].name),
+    String(publicExport.payload.data.markdown).slice(0, 160),
+  )
+
+  const apiKeyPatch = [
+    'llm-pi-ai:',
+    '  config:',
+    '    providers:',
+    '      a:',
+    '        apiKeyEnv: TEST_KEY_ONE',
+    '      b:',
+    '        apiKeyEnv: "TEST_KEY_TWO"',
+    '      c:',
+    '        apiKeyEnv: TEST_KEY_ONE',
+    '',
+  ].join('\n')
+  const syntheticSnapshot = {
+    format: 'dsh-profile-sync',
+    version: 1,
+    tier: 'full',
+    snapshot: {
+      schema: 1,
+      digest: 'placeholder',
+      files: {
+        'package.json': { content: JSON.stringify({ name: 'synthetic', dependencies: {}, dsh: { profile: { bundles: [] } } }) },
+        'pnpm-workspace.yaml': { content: 'packages: []\n' },
+        'cordis.patch.yml': { content: apiKeyPatch },
+      },
+      bundles: [],
+    },
+  }
+  const envPreview = await callRoute(routes, 'import', {
+    content: JSON.stringify(syntheticSnapshot),
+    fileName: 'env-check.json',
+  })
+  check(
+    '导入预览列出导入后需要补的凭据（去重）',
+    envPreview.payload.ok === true &&
+      Array.isArray(envPreview.payload.data.requiredEnv) &&
+      envPreview.payload.data.requiredEnv.length === 2 &&
+      envPreview.payload.data.requiredEnv.includes('TEST_KEY_ONE') &&
+      envPreview.payload.data.requiredEnv.includes('TEST_KEY_TWO'),
+    JSON.stringify(envPreview.payload.data?.requiredEnv),
+  )
 
   const homeC = join(work, 'home-c')
   const profileC = join(homeC, 'profiles', 'desktop')

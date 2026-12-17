@@ -433,3 +433,21 @@ export function parseSnapshotFile(text) {
   }
 }
 
+/**
+ * Environment variable names that a snapshot's patch layer references for
+ * provider credentials (`apiKeyEnv: NAME`). Only the names are returned; values
+ * live in `~/.dsh/.credentials.yaml` and never travel with a snapshot.
+ *
+ * This is a line scan, not a YAML parse: it deliberately over-approximates a
+ * little so a malformed patch cannot hide a required key from the checklist.
+ * @param {string | undefined} text
+ * @returns {string[]}
+ */
+export function apiKeyEnvNames(text) {
+  if (typeof text !== 'string' || text === '') return []
+  const names = new Set()
+  const re = /^\s*apiKeyEnv:\s*["']?([A-Za-z_][A-Za-z0-9_]*)["']?\s*$/gm
+  for (const match of text.matchAll(re)) names.add(match[1])
+  return [...names]
+}
+

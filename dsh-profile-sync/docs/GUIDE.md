@@ -18,19 +18,23 @@ Pick one of three tiers under **What to export**:
 | Tier | What it carries | Use when |
 | --- | --- | --- |
 | **① Full migration** | all three files (`package.json`, `cordis.patch.yml`, `pnpm-workspace.yaml`), including provider/model settings | moving to your own another machine |
-| **② Team share** | `package.json` + `pnpm-workspace.yaml`, **without** `cordis.patch.yml` | sharing with teammates so they keep their own model setup |
+| **② Team share** | `package.json` + `pnpm-workspace.yaml`, **without** `cordis.patch.yml` | sharing with teammates so they keep their own model setup, keys and UI preferences |
 | **③ Public list** | plugin names and registry versions only, no config, device name or profile info | posting online or in a group chat |
 
 1. Choose a tier.
 2. **Export config file** downloads a `.json`; **Copy config text** puts the
-   same JSON on the clipboard.
+   same JSON on the clipboard. In **Public list** tier, **Copy readable list**
+   copies a Markdown list for blog posts or chat messages.
 
 **Import**
 
 1. **Import from file** or **Import by pasting**.
 2. The preview lists every file that would change, its conflict state, and the
    plugins that are missing here. Open **Diff** on anything you are unsure about.
-   A **public list** preview shows only the plugins it would install.
+   A **public list** preview shows only the plugins it would install. For
+   snapshots carrying `cordis.patch.yml`, the preview also lists the
+   `apiKeyEnv` credential names you must re-enter after import (API keys never
+   travel with the file).
 3. **Import and overwrite** (or **Install missing plugins** for a public list) →
    backup first, then the three files are written, then missing plugins install,
    then you are told to restart.

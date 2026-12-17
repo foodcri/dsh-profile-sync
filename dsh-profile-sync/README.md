@@ -55,9 +55,11 @@ then restart DSH. The bundle's page under **Plugins** carries the panel.
   URLs) is reported with a **copy-ready install prompt** you can paste into a DSH
   conversation.
 - **File-based sharing in three tiers**: **Full migration** exports all three
-  files, **Team share** drops `cordis.patch.yml` so the receiver keeps their own
-  model setup and keys, and **Public list** exports only plugin names and
-  registry versions — importing a public list installs missing plugins without
+  files and shows a checklist of `apiKeyEnv` credentials to re-enter after
+  import, **Team share** drops `cordis.patch.yml` so the receiver keeps their
+  own model setup, keys and UI/plugin preferences, and **Public list** exports
+  only plugin names and registry versions — as importable JSON plus a readable
+  Markdown list. Importing a public list installs missing plugins without
   overwriting your config with a snapshot (plugin installation may update the
   plugin list and dependencies).
 - **An agent tool**, `profile_sync`, with `status` / `push` / `pull` / `apply`

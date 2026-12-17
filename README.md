@@ -65,9 +65,11 @@ pnpm add "github:foodcri/dsh-profile-sync#path:dsh-profile-sync"
   comments; choosing beats merging. Conflicting writes require confirmation and
   are backed up first.
 - **Three export tiers** for file-based sharing: **Full migration** (all three
-  files), **Team share** (drops `cordis.patch.yml` so teammates keep their own
-  model setup), and **Public list** (plugin names and versions only — importing
-  it installs missing plugins without touching any config file).
+  files, plus a checklist of `apiKeyEnv` credentials to re-enter after import),
+  **Team share** (drops `cordis.patch.yml`, so teammates keep their own model
+  setup, API keys and UI preferences), and **Public list** (plugin names and
+  versions only, with both an importable JSON and a readable Markdown list;
+  importing installs missing plugins without overwriting your config).
 - **Missing plugins install themselves** through the profile's plugin manager
   when the spec is a plain registry version; anything else produces a copy-ready
   install prompt for an agent.

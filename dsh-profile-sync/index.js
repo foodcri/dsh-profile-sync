@@ -26,6 +26,7 @@ import {
   diffAgainst,
   digestOf,
   exportEnvelope,
+  apiKeyEnvNames,
   hashesOf,
   hashText,
   parseSnapshotFile,
@@ -525,6 +526,7 @@ async function previewAgainstLocal(ctx, snapshot) {
     rows,
     diffs,
     missing,
+    requiredEnv: apiKeyEnvNames(snapshot.files?.['cordis.patch.yml']?.content),
     manualPrompt: manualInstallPrompt({ profile: profileName(), entries: missing }),
     local: {
       digest: localDigest,
@@ -573,6 +575,7 @@ async function previewRemote(ctx) {
     diffs: base.diffs,
     missing: base.missing,
     manualPrompt: base.manualPrompt,
+    requiredEnv: base.requiredEnv,
     state: syncState,
     requiresForce: syncState === 'never-synced' || syncState === 'diverged',
     snapshot: answer.snapshot,
@@ -617,6 +620,7 @@ async function previewFile(ctx, content, fileName) {
       files: [],
       diffs: {},
       missing,
+      requiredEnv: [],
       manualPrompt: manualInstallPrompt({ profile: profileName(), entries: missing }),
       state: missing.length === 0 ? 'in-sync' : 'never-synced',
       requiresForce: missing.length > 0,
@@ -644,6 +648,7 @@ async function previewFile(ctx, content, fileName) {
     diffs: base.diffs,
     missing: base.missing,
     manualPrompt: base.manualPrompt,
+    requiredEnv: base.requiredEnv,
     state: identical ? 'in-sync' : 'never-synced',
     requiresForce: !identical,
     snapshot: parsed.snapshot,
@@ -727,6 +732,7 @@ async function writeSnapshotToProfile(ctx, { snapshot, missing }) {
     missingLocally: written.removed,
     installed,
     failed,
+    requiredEnv: apiKeyEnvNames(snapshot.files?.['cordis.patch.yml']?.content),
     manualPrompt: promptForFailures(failed),
     restartRequired: installed.length > 0 || written.written.includes('package.json'),
   }
@@ -785,6 +791,7 @@ async function importFile(ctx, { content, fileName, apply = false, force = false
       backupPath,
       installed,
       failed,
+      requiredEnv: [],
       manualPrompt: promptForFailures(failed),
       restartRequired: installed.length > 0,
     }
@@ -815,9 +822,19 @@ async function exportSnapshot(ctx, { tier, includePatch } = {}) {
     const plugins = snapshot.bundles
       .filter((bundle) => typeof bundle.name === 'string' && typeof bundle.version === 'string' && bundle.version !== '')
       .map((bundle) => ({ name: bundle.name, version: bundle.version }))
+    const markdown = [
+      `## DSH 插件清单（${stamp}）`,
+      '',
+      `共 ${plugins.length} 个插件：`,
+      '',
+      ...plugins.map((plugin) => `- \`${plugin.name}@${plugin.version}\``),
+      '',
+      '> 导入方式：安装 dsh-profile-sync 插件后，在「配置同步 → 分享与导入」选择这份 JSON 文件导入，会自动安装本机缺少的插件。',
+    ].join('\n')
     return {
       filename: `dsh-profile-plugins-${stamp}.json`,
       content: `${JSON.stringify(pluginListEnvelope(plugins), null, 2)}\n`,
+      markdown,
       files: [],
       bundles: plugins.length,
       tier: 'public',

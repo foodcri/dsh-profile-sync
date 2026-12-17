@@ -3,6 +3,20 @@
 All notable changes to this plugin. Versions follow the `version` field in
 `dsh-profile-sync/package.json`.
 
+## 0.6.0 — 2026-12-18
+
+- Research-informed share tiers (compared with dsh-config-manager /
+  dsh-config-transfer / dsh-plugin-sync):
+  - **Full migration** stays the own-machine tier, but import previews (file and
+    remote) now extract `apiKeyEnv` names from `cordis.patch.yml` and show a
+    "credentials to re-enter after import" checklist; results repeat it too.
+    API keys still never travel.
+  - **Public list** adds a human-readable Markdown export (`markdown` in the
+    API, "Copy readable list" button in the panel) next to the importable JSON.
+  - **Team share** hint now states it also excludes UI/plugin preferences (the
+    whole `cordis.patch.yml`), so the tier's trade-off is explicit.
+- 67/67 end-to-end checks (new: required-env extraction, public Markdown).
+
 ## 0.5.1 — 2026-12-18
 
 - Team share import: a file whose two carried config files already match no
