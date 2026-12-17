@@ -132,10 +132,11 @@ window.__ModuleLoader__.load({
         tierNameTeam: '团队分享',
         tierNamePublic: '公开清单',
         pluginListPreview: '公开插件清单（{count} 个插件）',
-        pluginListHint: '导入公开清单只会安装本机缺少的插件，不会写入或覆盖任何配置文件。',
+        pluginListHint: '导入公开清单不会用快照覆盖你的配置，只为清单里缺少的插件执行安装（插件安装会更新插件清单与依赖）。',
         importConfirmPlugins: '安装缺少的插件',
-        importedPlugins: '已处理公开清单 {name}：安装 {count} 个插件。',
+        importedPlugins: '已处理公开清单 {name}：安装 {count} 个插件（已先备份到 {backup}）。',
         importNoChangePlugins: '清单里的插件本机都已安装，无需导入。',
+        importTeamHint: '这份文件是「团队分享」档：不含 cordis.patch.yml，你本地的该文件会保持不动。',
         exportCopied: '配置内容已复制到剪贴板。',
         importPick: '选择文件导入',
         importPaste: '粘贴内容导入',
@@ -270,10 +271,11 @@ window.__ModuleLoader__.load({
         tierNameTeam: 'Team share',
         tierNamePublic: 'Public list',
         pluginListPreview: 'Public plugin list ({count} plugins)',
-        pluginListHint: 'Importing a public list only installs missing plugins; it does not write or overwrite any config file.',
+        pluginListHint: 'Importing a public list never overwrites your config with a snapshot; it only installs the plugins missing there (plugin installation may update the plugin list and dependencies).',
         importConfirmPlugins: 'Install missing plugins',
-        importedPlugins: 'Processed public list {name}: {count} plugin(s) installed.',
+        importedPlugins: 'Processed public list {name}: {count} plugin(s) installed (backup at {backup}).',
         importNoChangePlugins: 'Every plugin in the list is already installed; nothing to do.',
+        importTeamHint: 'This file is a Team share export: it has no cordis.patch.yml, so your local copy of that file stays untouched.',
         exportCopied: 'Config text copied to clipboard.',
         importPick: 'Import from file',
         importPaste: 'Import by pasting',
@@ -733,14 +735,15 @@ window.__ModuleLoader__.load({
         }
       }, [state, status?.remote?.revision])
 
-      async function run(label, operation) {
+      async function run(label, operation, options = {}) {
         setBusy(label)
         setError('')
         setMessage('')
         try {
           const result = await operation()
           if (typeof result === 'string' && result !== '') setMessage(result)
-          await refresh()
+          // Export/copy are local and read-only; skip the status round-trip.
+          if (options.refresh !== false) await refresh()
           return result
         } catch (failure) {
           setError(failure instanceof Error ? failure.message : String(failure))
@@ -842,14 +845,14 @@ window.__ModuleLoader__.load({
               ? fmt(t('exportDetailPublic'), { bundles: data.bundles ?? 0 })
               : fmt(t(tier === 'team' ? 'exportDetailTeam' : 'exportDetailFull'), { files, bundles: data.bundles ?? 0 })
           return fmt(t('exportDone'), { name: data.filename, tier: tierName(t, tier), detail })
-        })
+        }, { refresh: false })
 
       const copyExport = () =>
         run('export', async () => {
           const data = await call('export', { tier: exportTier })
           const okCopy = await copyText(data.content)
           return okCopy ? t('exportCopied') : '复制失败，请改用「导出配置文件」'
-        })
+        }, { refresh: false })
 
       const beginImport = (content, fileName) =>
         run('import', async () => {
@@ -881,7 +884,7 @@ window.__ModuleLoader__.load({
           setApplyResult({ failed: data.failed ?? [], manualPrompt: data.manualPrompt ?? '' })
           if (data.kind === 'plugin-list') {
             const installedNames = Array.isArray(data.installed) ? data.installed.map((item) => item.name) : []
-            const parts = [fmt(t('importedPlugins'), { name, count: installedNames.length })]
+            const parts = [fmt(t('importedPlugins'), { name, count: installedNames.length, backup: data.backupPath ?? '—' })]
             if (installedNames.length > 0) parts.push(fmt(t('installed'), { list: installedNames.join(', ') }))
             if (Array.isArray(data.failed) && data.failed.length > 0) {
               parts.push(fmt(t('failedBundles'), { list: data.failed.map((item) => item.name).join(', ') }))
@@ -1375,6 +1378,9 @@ window.__ModuleLoader__.load({
                         tierName(t, importPreview.file?.tier ?? 'full')
                       }`,
                     ),
+                importPreview.kind === 'snapshot' && importPreview.file?.tier === 'team'
+                  ? h('div', { style: styles.hint }, t('importTeamHint'))
+                  : null,
                 Array.isArray(importPreview.file?.ignored) && importPreview.file.ignored.length > 0
                   ? h('div', { style: styles.hint }, fmt(t('importIgnored'), { list: importPreview.file.ignored.join('、') }))
                   : null,

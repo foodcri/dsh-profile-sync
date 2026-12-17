@@ -37,8 +37,9 @@ Pick one of three tiers under **What to export**:
 
 Only the three synced file names are ever written; unknown fields inside the
 snapshot are ignored, so a crafted file cannot drop arbitrary files into your
-profile. Importing a **public list** never touches any config file — it only
-installs missing plugins (and fails safely on non-registry specs).
+profile. Importing a **public list** never overwrites your config with a
+snapshot — it only installs missing plugins (plugin installation may update the
+plugin list and dependencies; non-registry specs fail safely and are reported).
 
 **Sharing with a friend**
 

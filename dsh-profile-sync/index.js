@@ -296,13 +296,16 @@ async function localSnapshot(context) {
 /** Everything both surfaces need, with no writes. */
 async function readStatus(ctx) {
   const context = await contextOf(ctx)
+  const mode = resolveMode(context.settings)
   const localFiles = await readProfileFiles(profileDir())
   const snapshot = await localSnapshot(context)
   const state = await readSyncState()
 
   let remote = null
   let remoteError = null
-  if (context.settings.serverUrl !== '' && context.syncKey !== '') {
+  // File mode never talks to the sync service: skipping the probe keeps the
+  // panel instant even when an old service URL is still saved.
+  if (mode !== 'file' && context.settings.serverUrl !== '' && context.syncKey !== '') {
     try {
       const answer = await callRemote({
         settings: context.settings,
@@ -327,7 +330,7 @@ async function readStatus(ctx) {
 
   return {
     configured: context.settings.serverUrl !== '' && context.syncKey !== '',
-    mode: resolveMode(context.settings),
+    mode,
     modeStored: context.settings.mode,
     profile: profileName(),
     profileDir: profileDir(),
@@ -621,7 +624,11 @@ async function previewFile(ctx, content, fileName) {
   }
 
   const base = await previewAgainstLocal(ctx, parsed.snapshot)
-  const identical = base.localDigest === parsed.snapshot.digest
+  // Applying a snapshot never deletes local files it does not carry (a team
+  // share omits cordis.patch.yml), so only files it would actually write make
+  // the import differ. Comparing whole digests would always report a change
+  // for a team-tier file whenever the local patch layer exists.
+  const identical = base.rows.every((row) => row.status === 'same' || row.status === 'removed')
   return {
     source: 'file',
     kind: 'snapshot',
@@ -765,13 +772,17 @@ async function importFile(ctx, { content, fileName, apply = false, force = false
   }
   if (preview.kind === 'plugin-list') {
     // The public tier carries no files: importing only installs the plugins
-    // named in the list, it never rewrites the profile's configuration.
+    // named in the list, it never writes the snapshot's configuration files.
+    // Installing still changes the profile manifest through the plugin
+    // manager, so back the profile up first.
+    const backupPath = await backupProfileFiles(profileDir(), join(stateDir(), 'backups'))
     const { installed, failed } = await installMissingPlugins(ctx, preview.missing)
     return {
       ok: true,
       kind: 'plugin-list',
       tier: 'public',
       importedFrom: preview.file.name,
+      backupPath,
       installed,
       failed,
       manualPrompt: promptForFailures(failed),

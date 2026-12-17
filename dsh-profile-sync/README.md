@@ -58,7 +58,8 @@ then restart DSH. The bundle's page under **Plugins** carries the panel.
   files, **Team share** drops `cordis.patch.yml` so the receiver keeps their own
   model setup and keys, and **Public list** exports only plugin names and
   registry versions — importing a public list installs missing plugins without
-  writing any config file.
+  overwriting your config with a snapshot (plugin installation may update the
+  plugin list and dependencies).
 - **An agent tool**, `profile_sync`, with `status` / `push` / `pull` / `apply`
   — the same functions the panel calls.
 

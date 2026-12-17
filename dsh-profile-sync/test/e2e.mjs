@@ -356,6 +356,18 @@ try {
     JSON.stringify({ tier: teamEnv.tier, files: Object.keys(teamEnv.snapshot.files) }),
   )
 
+  const teamSelfPreview = await callRoute(routes, 'import', {
+    content: teamExport.payload.data.content,
+    fileName: 'team.json',
+  })
+  check(
+    '团队分享文件内容一致时无需强制确认（本地 patch 层保持不动）',
+    teamSelfPreview.payload.ok === true &&
+      teamSelfPreview.payload.data.requiresForce === false &&
+      teamSelfPreview.payload.data.files.some((row) => row.name === 'cordis.patch.yml' && row.status === 'removed'),
+    JSON.stringify({ requiresForce: teamSelfPreview.payload.data?.requiresForce, rows: teamSelfPreview.payload.data?.files }),
+  )
+
   const publicExport = await callRoute(routes, 'export', { tier: 'public' })
   const publicEnv = JSON.parse(publicExport.payload.data.content)
   check(
@@ -448,7 +460,9 @@ try {
     publicApplied.payload.ok === true &&
       publicApplied.payload.data.kind === 'plugin-list' &&
       publicApplied.payload.data.installed.some((entry) => entry.name === 'dsh-public-only') &&
-      machine.installed.length === installedBeforePublic + 1,
+      machine.installed.length === installedBeforePublic + 1 &&
+      Boolean(publicApplied.payload.data.backupPath) &&
+      (await stat(publicApplied.payload.data.backupPath).then(() => true).catch(() => false)),
     JSON.stringify(publicApplied.payload).slice(0, 240),
   )
   check(
@@ -471,6 +485,12 @@ try {
     '手动选择会保存（文件方式）',
     fileMode.payload.data.status.mode === 'file' && fileMode.payload.data.status.modeStored === 'file',
     JSON.stringify(fileMode.payload.data.status).slice(0, 120),
+  )
+  const fileStatus = await callRoute(routes, 'status')
+  check(
+    '文件方式不探测远端服务',
+    fileStatus.payload.ok === true && fileStatus.payload.data.remote === null && fileStatus.payload.data.remoteError === null,
+    JSON.stringify({ remote: fileStatus.payload.data?.remote, err: fileStatus.payload.data?.remoteError }),
   )
   const lanAgain = await callRoute(routes, 'settings', { mode: 'lan' })
   check('模式可以切回去', lanAgain.payload.data.status.mode === 'lan')

@@ -3,6 +3,21 @@
 All notable changes to this plugin. Versions follow the `version` field in
 `dsh-profile-sync/package.json`.
 
+## 0.5.1 — 2026-12-18
+
+- Team share import: a file whose two carried config files already match no
+  longer forces confirmation because the local `cordis.patch.yml` (which the
+  team tier deliberately omits) used to make whole-digest comparison always
+  differ. The preview now explains that the local patch file stays untouched.
+- Public list import now backs up the profile before installing plugins (plugin
+  installation may update the manifest), reports the backup path, and its
+  wording no longer claims no config file is ever touched.
+- File mode skips the remote `/v1/status` probe entirely, so an old or
+  unreachable service URL does not slow the panel down.
+- Export / copy no longer round-trips `/status` after completing.
+- 65/65 end-to-end checks (new: team self-import, public-list backup, file-mode
+  probe skip).
+
 ## 0.5.0 — 2026-12-18
 
 - **Three export tiers** in the File mode panel: **Full migration** (all three
