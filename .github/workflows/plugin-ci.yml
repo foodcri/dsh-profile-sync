@@ -45,6 +45,7 @@ jobs:
           node --check worker/src/index.js
           node --check worker/dev-server.js
           node --check test/e2e.mjs
+          node --check test/panel.mjs
 
       - name: Validate manifests
         run: node -e "for (const f of ['package.json','locale/en.json','locale/zh.json']) JSON.parse(require('node:fs').readFileSync(f,'utf8')); console.log('ok')"
@@ -55,4 +56,7 @@ jobs:
 
       - name: End-to-end checks
         run: node test/e2e.mjs
+
+      - name: Panel behavior checks
+        run: node test/panel.mjs
         working-directory: dsh-profile-sync

@@ -29,7 +29,9 @@ function parseArgs(argv) {
       if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('--port must be an integer 0-65535')
       options.port = port
     } else if (arg === '--data') {
-      options.data = resolve(argv[++index] ?? '')
+      const value = argv[++index]
+      if (typeof value !== 'string' || value.trim() === '') throw new Error('--data requires a directory path')
+      options.data = resolve(value)
     } else if (arg === '--host') {
       options.host = String(argv[++index] ?? '').trim()
       if (options.host === '') throw new Error('--host requires an address, e.g. 127.0.0.1 or 0.0.0.0')

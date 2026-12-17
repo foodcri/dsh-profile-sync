@@ -5,8 +5,8 @@
 
 - 同步范围：`package.json`、`cordis.patch.yml`、`pnpm-workspace.yaml`
 - 不同步：会话记录、`~/.dsh/storages` 里的插件数据、API Key（`~/.dsh/.credentials.yaml`）
-- 冲突策略：默认拒绝覆盖；两端都改过时必须显式确认，覆盖前自动备份
-- 导出三档：**完整迁移**（三个文件全带，导入预览会列出需要补的 `apiKeyEnv` 凭据）/ **团队分享**（不带 `cordis.patch.yml`，不含 provider、界面与插件偏好设置）/ **公开清单**（只有插件名和版本号，可导出可导入 JSON 或复制可读 Markdown 清单；导入只为缺少的插件执行安装，不会用快照覆盖配置）
+- 冲突策略：默认拒绝覆盖；两端都改过时必须显式确认；应用远端/导入前自动备份，推送只覆盖远端、不改本地也不生成本地备份
+- 导出三档（默认 **团队分享**）：**完整迁移**（三个文件全带，导入需勾选 `!!js` 风险确认，并列出需要补的 `apiKeyEnv` 凭据）/ **团队分享**（不带 `cordis.patch.yml`，去掉设备名与设备 ID，不含 provider、界面与插件偏好设置）/ **公开清单**（只含插件名与 registry 版本、不含路径或设备信息，跳过内置 `@deepseek-ai/*` bundle；可导出可导入 JSON 或复制/下载可读 Markdown 清单）
 
 ## 三种使用方式（面板里三选一）
 
@@ -132,7 +132,7 @@ node worker/dev-server.js --host 0.0.0.0 --port 8787 --data /var/lib/dsh-profile
 - 命名空间 `ns = sha256("dsh-profile-sync:v1:" + accountId + ":" + syncKey)[:40]`。
   服务端用请求里的 `account` 和 Bearer 密钥重算 `ns` 并比对：只知道 `ns` 拿不到数据。
 - 服务端不保存密钥，只保存快照；快照内容就是你 profile 的配置，不含 API Key。
-- 面板的路由走 Host 同源，并用 `connection.requestRejection` 做浏览器信任校验。
+- 面板的路由校验 `connection.requestRejection`、`Origin`/`Host` 精确 IP 白名单（挡 DNS rebinding），并要求 POST 为 `application/json`（挡免预检 CSRF）。
 
 ## 6. 已知限制
 
@@ -168,9 +168,10 @@ node worker/dev-server.js --host 0.0.0.0 --port 8787 --data /var/lib/dsh-profile
 
 ## 9. 验证记录
 
-开发机实测（2026-11-22）：
+开发机实测（2026-12-18）：
 
-- `node test/e2e.mjs` → 106/106 通过：推送/预览/确认/应用/备份回滚（列表、恢复、Agent 工具 restore、非法/不存在备份不产生副作用）、local-ahead 与 diverged 防护、`remote-missing`（远端被删/换密钥后可推送）、部分快照收敛与 `expectedRemoteRevision` 过期拒绝、三档导出（默认团队分享、团队档去设备名/ID、伪造 team+patch 被拒、完整迁移风险确认、公开清单只留名称与 registry 版本且跳过内置 bundle）、`!!js` 明确确认、凭据清单、精确 IP Host 白名单（IPv4 前缀绕过与 IPv6 `[::1]`）、非合法封套拒绝、弱密钥/非法 URL 原子校验、Worker 入口缓存后并发 409、文件方式不探测远端、Desktop shell 来源放行。
+- `node test/e2e.mjs` → 110/110 通过：推送/预览/确认/应用/备份回滚（列表、恢复、Agent 工具 restore、非法/不存在备份不产生副作用、20 份满额时恢复最旧备份）、local-ahead 与 diverged 防护、`remote-missing`（远端被删/换密钥后可推送）、部分快照收敛（含 0.7.0 旧 digest/旧 state 兼容）与 `expectedRemoteRevision` 过期拒绝、三档导出（默认团队分享、团队档去设备名/ID、伪造 team+patch 被拒、完整迁移风险确认、公开清单只留名称与 registry 版本且跳过内置 bundle）、`!!js` 明确确认、凭据清单、精确 IP Host 白名单（IPv4 前缀绕过与 IPv6 `[::1]`）、非合法封套拒绝、弱密钥/非法 URL 原子校验、Worker 入口缓存后并发 409、文件方式不探测远端、Desktop shell 来源放行。
+- `node test/panel.mjs` → 22/22 通过：真实 `client.js` + 极简假 React 驱动面板，覆盖加载锁定、表单密钥测试连接、刷新单次且清旧结果、local-ahead 确认、push/apply、备份行时间、remote-missing 按钮状态、文件方式首屏/粘贴配对、密钥生成/保存不清空/复制配对/重生成确认。
 - 真机：面板保存设置 → 生成密钥 → 测试连接 → 推送本机成功；快照含 3 个文件（`package.json` 1191B、`cordis.patch.yml` 19095B、`pnpm-workspace.yaml` 563B）、12 个依赖、18 个 bundle；应用前后本地 digest 完全一致。
 - 面板在 DSH 插件详情页正常显示（用户确认）。
 - 冲突视图真机验证：在测试后端里造了一次「远端多改一行」，面板把状态切到「远端有更新」、自动列出 `cordis.patch.yml` 标为「仅远端改」，「看差异」里显示 `+# …` 那一行（用户确认）；随后把远端快照还原，远端/本地/记录三方 digest 重新一致（`a761530b…`）。

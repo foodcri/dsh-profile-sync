@@ -27,7 +27,6 @@ import {
   bundlesOf,
   classifyFiles,
   diffAgainst,
-  digestFromHashes,
   digestOf,
   exportEnvelope,
   apiKeyEnvNames,
@@ -38,7 +37,6 @@ import {
   parseSnapshotFile,
   pluginListEnvelope,
   readProfileFiles,
-  restoreBackup,
   syncStateOf,
   unifiedDiff,
 } from './lib/core.js'
@@ -180,21 +178,47 @@ function stateForNamespace(state, namespace) {
   return state.namespace === namespace ? state : { namespace }
 }
 
-/** Whether the remote snapshot's files all match the given local files. */
+/** Whether the remote snapshot's files all match the given local files (per-file hashes). */
 function remoteMatchesFiles(remote, localFiles) {
-  if (remote === null || remote === undefined || typeof remote.digest !== 'string') return false
-  const names = Object.keys(remote.files ?? {})
-  const localSubset = Object.fromEntries(names.map((name) => [name, localFiles[name] ?? null]))
-  return digestOf(localSubset) === remote.digest
+  if (remote === null || remote === undefined || typeof remote !== 'object') return false
+  const entries = Object.entries(remote.files ?? {})
+  if (entries.length === 0) return false
+  for (const [name, entry] of entries) {
+    const local = localFiles[name]
+    if (typeof local !== 'string') return false
+    if (typeof entry?.sha256 === 'string') {
+      if (hashText(local) !== entry.sha256) return false
+    } else if (entry?.content !== undefined) {
+      if (local !== entry.content) return false
+    } else {
+      return false
+    }
+  }
+  return true
 }
 
 /** Whether the remote snapshot matches the per-file hashes recorded last sync. */
 function remoteMatchesLastSync(remote, state) {
-  if (remote === null || remote === undefined || typeof remote.digest !== 'string') return false
+  if (remote === null || remote === undefined || typeof remote !== 'object') return false
   if (state?.files === undefined) return true
-  const names = Object.keys(remote.files ?? {})
-  const lastSubset = Object.fromEntries(names.map((name) => [name, state.files[name] ?? null]))
-  return digestFromHashes(lastSubset) === remote.digest
+  const entries = Object.entries(remote.files ?? {})
+  if (entries.length === 0) return false
+  for (const [name, entry] of entries) {
+    const expected = typeof entry?.sha256 === 'string' ? entry.sha256 : undefined
+    if (expected === undefined || state.files[name] !== expected) return false
+  }
+  return true
+}
+
+/** Read the synced files of one backup into memory (before any new backup prunes it). */
+async function readBackupContents(backupRoot, id, names) {
+  const contents = []
+  for (const name of names) {
+    if (!SYNCED_FILES.includes(name)) continue
+    const content = await readFile(join(backupRoot, id, name), 'utf8')
+    contents.push({ name, content })
+  }
+  return contents
 }
 
 async function writeSyncState(value) {
@@ -580,16 +604,20 @@ async function previewAgainstLocal(ctx, snapshot) {
     diffs,
     missing,
     ignored,
-    remoteMatchesLocal:
-      typeof safeSnapshot.digest === 'string' &&
-      digestOf(Object.fromEntries(Object.keys(safeFiles).map((name) => [name, localFiles[name] ?? null]))) ===
-        safeSnapshot.digest,
+    remoteMatchesLocal: Object.keys(safeFiles).length > 0 &&
+      Object.entries(safeFiles).every(
+        ([name, entry]) =>
+          typeof localFiles[name] === 'string' &&
+          (typeof entry?.content === 'string' ? localFiles[name] === entry.content : false),
+      ),
     remoteMatchesLast:
       state.files === undefined
         ? true
-        : typeof safeSnapshot.digest === 'string' &&
-          digestFromHashes(Object.fromEntries(Object.keys(safeFiles).map((name) => [name, state.files[name] ?? null]))) ===
-            safeSnapshot.digest,
+        : Object.keys(safeFiles).length > 0 &&
+          Object.entries(safeFiles).every(([name, entry]) => {
+            const sha = typeof entry?.sha256 === 'string' ? entry.sha256 : hashText(String(entry?.content ?? ''))
+            return state.files[name] === sha
+          }),
     requiredEnv: apiKeyEnvNames(safeFiles['cordis.patch.yml']?.content),
     manualPrompt: manualInstallPrompt({ profile: profileName(), entries: missing }),
     local: {
@@ -678,13 +706,12 @@ async function previewFile(ctx, content, fileName) {
     const localDeps = localBundles.dependencies
     const localSelected = new Set(localBundles.selected)
     for (const plugin of parsed.plugins) {
+      // Built-in DSH bundles ship with DSH itself; never try to install them,
+      // even if an old list recorded a version for one.
+      if (plugin.name.startsWith('@deepseek-ai/')) continue
       if (plugin.version !== null && plugin.version !== undefined) {
         registryDeps[plugin.name] = plugin.version
-      } else if (
-        !(plugin.name in localDeps) &&
-        !localSelected.has(plugin.name) &&
-        !plugin.name.startsWith('@deepseek-ai/')
-      ) {
+      } else if (!(plugin.name in localDeps) && !localSelected.has(plugin.name)) {
         nonRegistry.push({
           name: plugin.name,
           spec: '',
@@ -1094,11 +1121,25 @@ async function restoreFromBackup(ctx, id) {
   }
   const backupRoot = join(stateDir(), 'backups')
   const available = await listBackups(backupRoot)
-  if (!available.some((backup) => backup.id === id)) {
+  const target = available.find((backup) => backup.id === id)
+  if (target === undefined) {
     throw new SyncError('backup-not-found', '找不到这份备份')
   }
+  // Read the chosen backup into memory before creating the pre-restore
+  // backup: at the 20-backup cap that new backup prunes the oldest one, which
+  // may be the very backup being restored.
+  const contents = await readBackupContents(backupRoot, id, target.files)
   const backupPath = await backupProfileFiles(profileDir(), backupRoot)
-  const restored = await restoreBackup({ profileDir: profileDir(), backupRoot, id })
+  const restored = []
+  for (const { name, content } of contents) {
+    const path = join(profileDir(), name)
+    const current = await readFile(path, 'utf8').catch(() => null)
+    if (current !== content) {
+      await mkdir(dirname(path), { recursive: true })
+      await writeFile(path, content, 'utf8')
+    }
+    restored.push(name)
+  }
   return { ok: true, restored, backupPath }
 }
 
@@ -1397,6 +1438,14 @@ function profileSyncTool(ctx) {
           type: 'string',
           description: 'restore 使用的备份目录名（来自 status 的 backups[].id）',
         },
+        expectedRemoteRevision: {
+          type: 'integer',
+          description: 'apply 时使用：预览看到的远端 revision；远端在预览后变化则返回 stale-preview',
+        },
+        expectedLocalDigest: {
+          type: 'string',
+          description: 'apply 时使用：预览时的本地 digest；本地在预览后变化则返回 stale-preview',
+        },
       },
       required: ['action'],
       additionalProperties: false,
@@ -1415,7 +1464,14 @@ function profileSyncTool(ctx) {
         delete preview.snapshot
         return preview
       }
-      if (action === 'apply') return await applyRemote(ctx, { force })
+      if (action === 'apply') {
+        return await applyRemote(ctx, {
+          force,
+          expectedRemoteRevision:
+            typeof args?.expectedRemoteRevision === 'number' ? args.expectedRemoteRevision : undefined,
+          expectedLocalDigest: typeof args?.expectedLocalDigest === 'string' ? args.expectedLocalDigest : undefined,
+        })
+      }
       if (action === 'restore') {
         return await restoreFromBackup(ctx, typeof args?.backupId === 'string' ? args.backupId : '')
       }

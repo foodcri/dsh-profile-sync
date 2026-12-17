@@ -55,7 +55,9 @@ then restart DSH. The bundle's page under **Plugins** carries the panel.
   successful sync, and any difference opens as a unified diff.
 - **No automatic merge.** `cordis.patch.yml` holds `!!js` expressions and
   comments; a merge would be more dangerous than a choice. Conflicts require an
-  explicit confirmation, and the previous files are backed up first.
+  explicit confirmation; applying remote or importing backs up the previous
+  files first, while pushing only overwrites the remote (local files stay and
+  no local backup is made).
 - **Missing plugins are installed** through the profile's own plugin manager
   when the spec is a plain registry version. Anything else (`link:` dirs, git
   URLs) is reported with a **copy-ready install prompt** you can paste into a DSH
@@ -98,7 +100,7 @@ client.js           Browser half — the panel (no build step)
 lib/core.js         Pure functions — hashing, diffing, snapshot validation
 worker/src/         Sync service: shared handler, Worker entry, Node server
 worker/dev-server.js  Run the service locally or self-host it
-test/e2e.mjs        90 end-to-end checks
+test/e2e.mjs        110 end-to-end checks
 ```
 
 ## Development
@@ -106,8 +108,9 @@ test/e2e.mjs        90 end-to-end checks
 Node 20+ and nothing else — no dependencies, no test framework.
 
 ```bash
-node test/e2e.mjs
-node worker/dev-server.js --port 8787 --data ./.dev-data
+node test/e2e.mjs      # 110 end-to-end checks (real Host module, local service, fake KV Worker)
+node test/panel.mjs    # 22 panel checks (real client.js + minimal fake React)
+node worker/dev-server.js --host 127.0.0.1 --port 8787 --data ./.dev-data
 ```
 
 See [CONTRIBUTING.md](https://github.com/foodcri/dsh-profile-sync/blob/main/CONTRIBUTING.md).

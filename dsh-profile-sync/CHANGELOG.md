@@ -3,6 +3,35 @@
 All notable changes to this plugin. Versions follow the `version` field in
 `dsh-profile-sync/package.json`.
 
+## 0.7.2 — 2026-12-18
+
+Round-3 convergence fixes:
+- **Restore at the 20-backup cap**: pre-read the chosen backup into memory
+  before creating the pre-restore backup; recovering the oldest entry no
+  longer prunes the target first and returns 500. e2e covers the full-cap oldest
+  restore plus illegal/missing ids with no side effects.
+- **0.7.0 compatibility**: remote/local/last-sync comparisons now use per-file
+  SHA-256 hashes (not the old whole-pack digest formula), so partial snapshots
+  and old `state.json` records written by 0.7.0 converge to `in-sync` after
+  apply. e2e adds an old-digest partial snapshot and an old two-file state.
+- Agent tool `profile_sync` now accepts and forwards `expectedRemoteRevision`
+  and `expectedLocalDigest` on `apply` (matching the panel route).
+- Panel: backup rows no longer duplicate the relative time; `remoteError`
+  shows a "Remote unreachable" badge instead of "No remote snapshot"; opening
+  the Full-migration export confirmation clears the previous success message.
+- Tests: the Worker concurrency e2e now uses a delayed fake KV (so it fails
+  without the per-env handler cache); added `test/panel.mjs` (22 checks, loads
+  the real `client.js` with a minimal fake React and drives loading locks,
+  form-key test, refresh-once, local-ahead confirmation, push/apply, backup
+  time, remote-missing, file-mode first screen/pairing and key lifecycle) and
+  `npm test` / CI run both (e2e 110/110 + panel 22/22).
+- Docs: README count 110, push-vs-apply backup wording in English READMEs,
+  GUIDE.zh pairing/paste warning and `remote-missing`/unreachable badges, VPS
+  reverse-proxy guidance (bind loopback behind Caddy/Nginx; firewall 8787 if
+  direct), SECURITY exact-IP wording and a Workers cross-isolate lock
+  limitation section, stale `.local` claim removed, SECURITY/reference comment
+  resolved.
+
 ## 0.7.1 — 2026-12-18
 
 Round-2 convergence fixes (three new P0s found by re-testing 0.7.0):

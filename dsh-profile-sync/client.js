@@ -44,11 +44,12 @@ window.__ModuleLoader__.load({
         serverUrl: '服务地址',
         serverUrlHint: '例如 https://dsh-profile-sync.example.workers.dev',
         syncKey: '同步密钥',
-        syncKeyHint: '两台电脑必须填同一个密钥；生成后立即生效，只显示这一次',
+        syncKeyHint: '两台电脑必须填同一个密钥；已有密钥请直接粘贴，不要点「生成」；生成后立即生效，只显示这一次',
         generate: '生成',
         regenerate: '重新生成',
         checking: '检查中…',
         checkingHint: '正在读取本地状态与远端信息…',
+        remoteUnreachable: '远端不可达',
         keyReady: '新密钥已立即保存到本机凭据库（只显示这一次，请先复制）；如刚填了新的服务地址，再点「保存设置」。',
         keySaved: '密钥已保存（不显示）',
         keyCopy: '复制密钥',
@@ -205,7 +206,7 @@ window.__ModuleLoader__.load({
         backupsSection: '备份与回滚',
         backupsHint: '每次应用/导入前都会备份这 3 个配置文件（保留最近 20 份）。恢复前会先备份当前状态；备份不含插件，恢复也不会卸载插件。',
         backupEmpty: '还没有备份。',
-        backupsLine: '{at} · {files} 个配置文件',
+        backupsLine: '{files} 个配置文件',
         restore: '恢复此备份',
         confirmRestore: '恢复这份备份会用备份里的配置文件覆盖当前配置（会先备份当前状态；已安装插件不会回滚）。继续？',
         confirmRestoreButton: '确认恢复备份',
@@ -252,11 +253,12 @@ window.__ModuleLoader__.load({
         serverUrl: 'Service URL',
         serverUrlHint: 'e.g. https://dsh-profile-sync.example.workers.dev',
         syncKey: 'Sync key',
-        syncKeyHint: 'Both machines need the same key; it takes effect immediately and is shown only once',
+        syncKeyHint: 'Both machines need the same key; paste an existing key instead of clicking Generate; it takes effect immediately and is shown only once',
         generate: 'Generate',
         regenerate: 'Regenerate',
         checking: 'Checking…',
         checkingHint: 'Reading local state and remote status…',
+        remoteUnreachable: 'Remote unreachable',
         keyReady: 'The new key is saved to this machine\'s credential store immediately (shown once — copy it first). If you just typed a new service URL, click Save as well.',
         keySaved: 'Key saved (hidden)',
         keyCopy: 'Copy key',
@@ -413,7 +415,7 @@ window.__ModuleLoader__.load({
         backupsSection: 'Backups and rollback',
         backupsHint: 'Every apply/import backs up the 3 config files first (last 20 kept). Restoring backs up the current state first; backups do not include plugins and restoring does not uninstall them.',
         backupEmpty: 'No backups yet.',
-        backupsLine: '{at} · {files} config file(s)',
+        backupsLine: '{files} config file(s)',
         restore: 'Restore this backup',
         confirmRestore: 'Restoring overwrites the current config with this backup (current state is backed up first; installed plugins are not rolled back). Continue?',
         confirmRestoreButton: 'Restore backup',
@@ -1054,6 +1056,7 @@ window.__ModuleLoader__.load({
 
       const exportFile = (confirmed = false) => {
         if (exportTier === 'full' && confirmed !== true) {
+          setMessage('')
           setNotice({ kind: 'export-full', action: 'file' })
           return undefined
         }
@@ -1073,6 +1076,7 @@ window.__ModuleLoader__.load({
 
       const copyExport = (confirmed = false) => {
         if (exportTier === 'full' && confirmed !== true) {
+          setMessage('')
           setNotice({ kind: 'export-full', action: 'copy' })
           return undefined
         }
@@ -1162,14 +1166,20 @@ window.__ModuleLoader__.load({
       const confirmImport = () =>
         run('import', async () => {
           if (importPreview === null) return ''
-          const data = await call('import', {
-            content: importPreview.content,
-            fileName: importPreview.fileName,
-            apply: true,
-            force: true,
-            acknowledgeRisk: importPreview.requiresAck === true ? riskAck === true : true,
-            expectedLocalDigest: importPreview.local?.digest,
-          })
+          let data
+          try {
+            data = await call('import', {
+              content: importPreview.content,
+              fileName: importPreview.fileName,
+              apply: true,
+              force: true,
+              acknowledgeRisk: importPreview.requiresAck === true ? riskAck === true : true,
+              expectedLocalDigest: importPreview.local?.digest,
+            })
+          } catch (failure) {
+            if (failure.code === 'stale-preview') setImportPreview(null)
+            throw failure
+          }
           const name = data.importedFrom === '' ? importPreview.fileName : data.importedFrom
           setImportPreview(null)
           setRiskAck(false)
@@ -1241,7 +1251,13 @@ window.__ModuleLoader__.load({
           : status?.remoteError
             ? t('hintRemoteError')
             : t(stateHintKeys[state] ?? 'hintEmpty')
-      const badgeLabel = loading ? t('checking') : mode === 'file' ? t('fileModeTag') : stateLabel
+      const badgeLabel = loading
+        ? t('checking')
+        : status?.remoteError
+          ? t('remoteUnreachable')
+          : mode === 'file'
+            ? t('fileModeTag')
+            : stateLabel
 
       let noticeText = ''
       let noticeButton = ''
@@ -1608,7 +1624,7 @@ window.__ModuleLoader__.load({
                     'div',
                     { key: backup.id, style: styles.fileRow },
                     h('span', { style: styles.fileName, title: backup.id }, relativeTime(backup.at)),
-                    h('span', { style: styles.hint }, fmt(t('backupsLine'), { at: relativeTime(backup.at), files: backup.files.length })),
+                    h('span', { style: styles.hint }, fmt(t('backupsLine'), { files: backup.files.length })),
                     h(
                       'button',
                       {

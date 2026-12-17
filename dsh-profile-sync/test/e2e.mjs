@@ -883,15 +883,21 @@ try {
   const wKey = 'worker-test-key-1234567890'
   const wNs = await handlerModule.namespaceFor('acct-worker', wKey)
   const mem = new Map()
+  // Give the fake KV a turn of the event loop so the test actually fails
+  // without a shared handler/lock (immediate promises serialize by accident).
+  const kvTick = () => new Promise((resolve) => setTimeout(resolve, 5))
   const env = {
     SYNC: {
-      get: async (k) => (mem.has(k) ? mem.get(k) : null),
-      put: async (k, v) => { mem.set(k, v) },
-      delete: async (k) => { mem.delete(k) },
-      list: async (options) => ({
-        keys: [...mem.keys()].filter((k) => k.startsWith(options.prefix ?? '')).map((name) => ({ name })),
-        list_complete: true,
-      }),
+      get: async (k) => { await kvTick(); return mem.has(k) ? mem.get(k) : null },
+      put: async (k, v) => { await kvTick(); mem.set(k, v) },
+      delete: async (k) => { await kvTick(); mem.delete(k) },
+      list: async (options) => {
+        await kvTick()
+        return {
+          keys: [...mem.keys()].filter((k) => k.startsWith(options.prefix ?? '')).map((name) => ({ name })),
+          list_complete: true,
+        }
+      },
     },
   }
   const workerSnapshot = JSON.parse(exported.payload.data.content).snapshot
@@ -935,6 +941,100 @@ try {
   )
   const pushAfterRotate = await callRoute(routes, 'push', {})
   check('换密钥/远端为空后仍能推送', pushAfterRotate.payload.ok === true && pushAfterRotate.payload.data.revision === 1, JSON.stringify(pushAfterRotate.payload).slice(0, 180))
+
+  // Restore at the 20-backup cap: the pre-restore backup prunes the oldest,
+  // which must still restore from memory instead of 500-ing.
+  const coreModule = await import(pathToFileURL(join(root, 'lib', 'core.js')).href)
+  const homeG = join(work, 'home-g')
+  const profileG = join(homeG, 'profiles', 'desktop')
+  const backupRootG = join(homeG, 'dsh-profile-sync', 'backups')
+  await writeProfile(profileG, { patch: 'OLD: 0\n' })
+  for (let i = 0; i < 20; i += 1) {
+    await writeProfile(profileG, { patch: `OLD: ${i}\n` })
+    await coreModule.backupProfileFiles(profileG, backupRootG, 20)
+  }
+  process.env.DSH_HOME = homeG
+  process.env.DSH_PROFILE_DIR = profileG
+  const gStatus = await callRoute(routes, 'status')
+  const gBackups = gStatus.payload.data.backups
+  const gOldest = gBackups[gBackups.length - 1]
+  const gRestore = await callRoute(routes, 'restore', { id: gOldest.id })
+  check(
+    '20 份备份满额时仍能恢复最旧备份（不先删目标）',
+    gBackups.length === 20 &&
+      gRestore.payload.ok === true &&
+      gRestore.payload.data.restored.includes('cordis.patch.yml') &&
+      (await readFile(join(profileG, 'cordis.patch.yml'), 'utf8')) === 'OLD: 0\n' &&
+      (await callRoute(routes, 'status')).payload.data.backups.length === 20,
+    JSON.stringify(gRestore.payload).slice(0, 200),
+  )
+
+  // 0.7.0 legacy partial snapshot + legacy partial state digest compatibility.
+  const legacyKey = (await callRoute(routes, 'keygen', {})).payload.data.key
+  const legacyNs = await handlerModule.namespaceFor('acct-e2e', legacyKey)
+  const pkgOld = JSON.stringify({ name: 'old-partial', dependencies: {}, dsh: { profile: { bundles: [] } } }, null, 2) + '\n'
+  const pkgOldSha = coreModule.hashText(pkgOld)
+  const legacyPartialDigest = coreModule.hashText(
+    ['cordis.patch.yml:-', `package.json:${pkgOldSha}`, 'pnpm-workspace.yaml:-'].join('\n'),
+  )
+  const legacySnapshot = {
+    schema: 1,
+    digest: legacyPartialDigest,
+    files: { 'package.json': { content: pkgOld, sha256: pkgOldSha, size: Buffer.byteLength(pkgOld) } },
+    profile: 'desktop',
+    createdAt: new Date().toISOString(),
+    bundles: [],
+  }
+  const legacyPut = await fetch(`${server.url}/v1/snapshot?account=acct-e2e&ns=${legacyNs}`, {
+    method: 'PUT',
+    headers: { authorization: `Bearer ${legacyKey}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ baseRevision: 0, snapshot: legacySnapshot }),
+  })
+  check('旧公式部分快照可写入服务端', legacyPut.status === 200, `${legacyPut.status}`)
+
+  const homeH = join(work, 'home-h')
+  const profileH = join(homeH, 'profiles', 'desktop')
+  await mkdir(profileH, { recursive: true })
+  await writeFile(join(profileH, 'package.json'), pkgOld, 'utf8')
+  await writeFile(join(profileH, 'cordis.patch.yml'), 'H: 1\n', 'utf8')
+  await writeFile(join(profileH, 'pnpm-workspace.yaml'), 'packages:\n  - "."\n', 'utf8')
+  process.env.DSH_HOME = homeH
+  process.env.DSH_PROFILE_DIR = profileH
+  await callRoute(routes, 'settings', { serverUrl, syncKey: legacyKey })
+  const hPreview = await callRoute(routes, 'pull', {})
+  const hApply = await callRoute(routes, 'pull', { apply: true, force: true, expectedRemoteRevision: hPreview.payload.data.remote.revision })
+  const hStatus = await callRoute(routes, 'status')
+  check(
+    '0.7.0 旧公式部分快照应用后 in-sync（不永久 remote-ahead）',
+    hApply.payload.ok === true && hStatus.payload.data.state === 'in-sync',
+    JSON.stringify({ apply: hApply.payload.ok, state: hStatus.payload.data.state }),
+  )
+
+  const homeI = join(work, 'home-i')
+  const profileI = join(homeI, 'profiles', 'desktop')
+  await mkdir(profileI, { recursive: true })
+  await mkdir(join(homeI, 'dsh-profile-sync'), { recursive: true })
+  await writeFile(join(profileI, 'package.json'), pkgOld, 'utf8')
+  await writeFile(
+    join(homeI, 'dsh-profile-sync', 'state.json'),
+    JSON.stringify({
+      revision: 1,
+      digest: legacyPartialDigest,
+      files: { 'package.json': pkgOldSha },
+      at: new Date().toISOString(),
+      direction: 'pull',
+    }),
+    'utf8',
+  )
+  process.env.DSH_HOME = homeI
+  process.env.DSH_PROFILE_DIR = profileI
+  await callRoute(routes, 'settings', { serverUrl, syncKey: legacyKey })
+  const iStatus = await callRoute(routes, 'status')
+  check(
+    '0.7.0 旧 state（旧 digest、无 namespace、部分本地文件）兼容判定 in-sync',
+    iStatus.payload.data.state === 'in-sync',
+    JSON.stringify({ state: iStatus.payload.data.state }),
+  )
 } finally {
   await server.close()
   await rm(work, { recursive: true, force: true })

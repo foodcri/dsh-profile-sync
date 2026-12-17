@@ -61,9 +61,10 @@ pnpm add "github:foodcri/dsh-profile-sync#path:dsh-profile-sync"
   account plus a sync key — change either and you get a different namespace.
 - **Per-file conflict reporting**: `both`, `local-only`, `remote-only`, `added`,
   `removed`, `same`, each with an expandable unified diff.
-- **No automatic merge.** `cordis.patch.yml` contains `!!js` expressions and
-  comments; choosing beats merging. Conflicting writes require confirmation and
-  are backed up first.
+- **No automatic merge.** `cordis.patch.yml` holds `!!js` expressions and
+  comments; choosing beats merging. Conflicts require confirmation; applying
+  remote or importing backs up the previous files first, while pushing only
+  overwrites the remote (no local files or backup are touched).
 - **Three export tiers** for file-based sharing: **Full migration** (all three
   files, plus a checklist of `apiKeyEnv` credentials to re-enter after import),
   **Team share** (drops `cordis.patch.yml`, so teammates keep their own model

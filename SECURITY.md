@@ -33,10 +33,11 @@ can read the current config and **write** it, so they are guarded in three ways:
 
 1. `ctx.connection.requestRejection` — the shared connection trust check.
 2. `Origin` must match `Host`, and `Host` must name a host this server is
-   actually reachable as (loopback, a private LAN range, `.local`, or the
-   server's own advertised URL). This blocks both cross-site requests and DNS
-   rebinding, where a public domain re-resolves to `127.0.0.1` and becomes
-   same-origin with the page an attacker served.
+   actually reachable as (loopback, a private LAN range, or the server's own
+   advertised URL — parsed as exact IPv4/IPv6 addresses, not prefixes). This
+   blocks both cross-site requests and DNS rebinding, where a public domain
+   re-resolves to `127.0.0.1` and becomes same-origin with the page an attacker
+   served.
 3. `POST` bodies must be `application/json`. `text/plain` is a CORS "simple"
    content type: a cross-site request with it reaches the handler without a
    preflight, so the write would land even though the attacker cannot read the
@@ -68,6 +69,15 @@ manual steps instead of executed automatically.
 Install-prompt text is generated from an untrusted snapshot and is meant to be
 pasted into an AI conversation, so package names, specs and failure reasons are
 sanitized before they reach it.
+
+## Sync service concurrency limits
+
+The Node server (`worker/dev-server.js`) serializes writes per namespace in
+process. A Cloudflare Worker caches its handler per `env` object, so the lock
+covers concurrent requests inside one isolate; Cloudflare KV has no
+cross-isolate compare-and-set, so two isolates writing the same namespace at
+the exact same time can both succeed (last write wins). For strict
+serialization, use the Node server or ensure only one writer is active.
 
 ## Reporting
 

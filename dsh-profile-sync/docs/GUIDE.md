@@ -117,10 +117,13 @@ domain**. Then open `https://<your-domain>/health`; it should answer
 **Any VPS**
 
 ```bash
-node worker/dev-server.js --host 0.0.0.0 --port 8787 --data /var/lib/dsh-profile-sync
+node worker/dev-server.js --host 127.0.0.1 --port 8787 --data /var/lib/dsh-profile-sync
 ```
 
-Run it under systemd or pm2, and reverse-proxy with HTTPS.
+Run it under systemd or pm2 behind an HTTPS reverse proxy (keep `127.0.0.1`
+and only expose 443/80). If clients connect to port 8787 directly instead, use
+`--host 0.0.0.0`, restrict the firewall to known IPs, and never send the key
+over plain HTTP.
 
 Then use the same four steps as mode ②, with the public URL as the service URL.
 
