@@ -329,13 +329,33 @@ export function unifiedDiff(oldText, newText, options = {}) {
 /**
  * The file one machine hands to another (or to a friend): the snapshot plus a
  * self-describing envelope so a stray JSON file is not silently imported.
+ * `tier` records how much the file carries: `full` (every synced file),
+ * `team` (no patch layer) or `public` (plugin list only).
  */
-export function exportEnvelope(snapshot) {
+export function exportEnvelope(snapshot, tier = 'full') {
   return {
     format: 'dsh-profile-sync',
     version: 1,
+    tier,
     exportedAt: new Date().toISOString(),
     snapshot,
+  }
+}
+
+/** The three export tiers this plugin writes. */
+export const EXPORT_TIERS = ['full', 'team', 'public']
+
+/**
+ * A public-tier export: nothing but plugin names and versions, so it can be
+ * posted anywhere without leaking a profile name, a device id or any config.
+ */
+export function pluginListEnvelope(plugins) {
+  return {
+    format: 'dsh-profile-sync',
+    version: 1,
+    tier: 'public',
+    exportedAt: new Date().toISOString(),
+    plugins,
   }
 }
 
@@ -343,9 +363,10 @@ export function exportEnvelope(snapshot) {
  * Validate an exported file (or a bare snapshot) and normalize it for applying.
  *
  * Unknown file names are dropped instead of written: an import must never be
- * able to place arbitrary files into a profile directory.
+ * able to place arbitrary files into a profile directory. A `public` tier
+ * export carries a plugin list instead of files and returns `kind: 'plugin-list'`.
  * @param {string} text
- * @returns {{ snapshot: object, ignored: string[], problem?: undefined } | { problem: string }}
+ * @returns {{ snapshot: object, ignored: string[], kind?: undefined } | { kind: 'plugin-list', plugins: object[], exportedAt?: string, problem?: undefined } | { problem: string }}
  */
 export function parseSnapshotFile(text) {
   let parsed
@@ -353,6 +374,20 @@ export function parseSnapshotFile(text) {
     parsed = JSON.parse(String(text ?? ''))
   } catch {
     return { problem: '文件不是合法的 JSON' }
+  }
+  if (parsed !== null && typeof parsed === 'object' && parsed.tier === 'public') {
+    const raw = Array.isArray(parsed.plugins) ? parsed.plugins : []
+    const plugins = []
+    for (const item of raw) {
+      if (item === null || typeof item !== 'object' || typeof item.name !== 'string' || item.name === '') continue
+      plugins.push({ name: item.name, version: typeof item.version === 'string' ? item.version : '' })
+    }
+    if (plugins.length === 0) return { problem: '公开清单里没有插件' }
+    return {
+      kind: 'plugin-list',
+      plugins,
+      exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : undefined,
+    }
   }
   const candidate = parsed !== null && typeof parsed === 'object' && parsed.snapshot !== undefined ? parsed.snapshot : parsed
   if (candidate === null || typeof candidate !== 'object') return { problem: '文件里没有快照内容' }
@@ -391,6 +426,10 @@ export function parseSnapshotFile(text) {
       ? candidate.bundles.filter((item) => item !== null && typeof item === 'object' && typeof item.name === 'string')
       : [],
   }
-  return { snapshot, ignored }
+  return {
+    snapshot,
+    ignored,
+    tier: typeof parsed.tier === 'string' && EXPORT_TIERS.includes(parsed.tier) ? parsed.tier : 'full',
+  }
 }
 

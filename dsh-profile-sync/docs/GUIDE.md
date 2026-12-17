@@ -13,33 +13,41 @@ No server, no network, works offline.
 
 **Export**
 
-1. Tick or untick **Include provider settings**:
-   - on → all three files, including your provider/model configuration;
-   - off → only `package.json` and `pnpm-workspace.yaml`, so the receiver keeps
-     their own model setup. **Use this when sharing with someone else.**
-2. **Export config file** downloads `dsh-profile-<device>-<date>.json`;
-   **Copy config text** puts the same JSON on the clipboard.
+Pick one of three tiers under **What to export**:
+
+| Tier | What it carries | Use when |
+| --- | --- | --- |
+| **① Full migration** | all three files (`package.json`, `cordis.patch.yml`, `pnpm-workspace.yaml`), including provider/model settings | moving to your own another machine |
+| **② Team share** | `package.json` + `pnpm-workspace.yaml`, **without** `cordis.patch.yml` | sharing with teammates so they keep their own model setup |
+| **③ Public list** | plugin names and registry versions only, no config, device name or profile info | posting online or in a group chat |
+
+1. Choose a tier.
+2. **Export config file** downloads a `.json`; **Copy config text** puts the
+   same JSON on the clipboard.
 
 **Import**
 
 1. **Import from file** or **Import by pasting**.
 2. The preview lists every file that would change, its conflict state, and the
    plugins that are missing here. Open **Diff** on anything you are unsure about.
-3. **Import and overwrite** → backup first, then the three files are written,
-   then missing plugins install, then you are told to restart.
+   A **public list** preview shows only the plugins it would install.
+3. **Import and overwrite** (or **Install missing plugins** for a public list) →
+   backup first, then the three files are written, then missing plugins install,
+   then you are told to restart.
 
 Only the three synced file names are ever written; unknown fields inside the
 snapshot are ignored, so a crafted file cannot drop arbitrary files into your
-profile.
+profile. Importing a **public list** never touches any config file — it only
+installs missing plugins (and fails safely on non-registry specs).
 
 **Sharing with a friend**
 
-1. Send them the `dsh-profile-sync` folder and your exported file (untick
-   *Include provider settings* unless you intend to share your model setup).
+1. Send them the `dsh-profile-sync` folder and a **Team share** (or **Public
+   list**) export.
 2. They install the folder via **Plugins → Add plugin**, restart DSH, open
    **Profile sync → Import from file**, confirm.
-3. API keys do not travel. If you did share provider settings, they must add
-   their own keys under **Settings → Models**.
+3. API keys do not travel. If you did share provider settings with **Full
+   migration**, they must add their own keys under **Settings → Models**.
 
 ---
 

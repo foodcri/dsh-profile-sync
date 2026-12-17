@@ -64,6 +64,10 @@ pnpm add "github:foodcri/dsh-profile-sync#path:dsh-profile-sync"
 - **No automatic merge.** `cordis.patch.yml` contains `!!js` expressions and
   comments; choosing beats merging. Conflicting writes require confirmation and
   are backed up first.
+- **Three export tiers** for file-based sharing: **Full migration** (all three
+  files), **Team share** (drops `cordis.patch.yml` so teammates keep their own
+  model setup), and **Public list** (plugin names and versions only — importing
+  it installs missing plugins without touching any config file).
 - **Missing plugins install themselves** through the profile's plugin manager
   when the spec is a plain registry version; anything else produces a copy-ready
   install prompt for an agent.
@@ -76,7 +80,8 @@ pnpm add "github:foodcri/dsh-profile-sync#path:dsh-profile-sync"
 A snapshot is code, not data: `cordis.patch.yml` supports `!!js` expressions that
 the Loader evaluates at startup, so applying one from someone you do not trust is
 equivalent to running their code. The panel always shows the diff and backs up
-first, and you can export a plugin list without the patch layer. API keys stay in
+first, and you can pick **Team share** (no patch layer) or **Public list**
+(names and versions only) when sharing. API keys stay in
 `~/.dsh/.credentials.yaml` and never leave the machine. The local panel writes are
 fenced against CSRF and DNS rebinding — see [SECURITY.md](SECURITY.md).
 

@@ -3,6 +3,19 @@
 All notable changes to this plugin. Versions follow the `version` field in
 `dsh-profile-sync/package.json`.
 
+## 0.5.0 — 2026-12-18
+
+- **Three export tiers** in the File mode panel: **Full migration** (all three
+  synced files, for moving to your own another computer), **Team share** (drops
+  `cordis.patch.yml` so teammates keep their own model setup and keys), and
+  **Public list** (plugin names and registry versions only — no config, device
+  name or profile info, safe to post online).
+- **Public list import**: previews the missing plugins and installing the list
+  only installs missing plugins — it never writes or overwrites any config file.
+  The envelope records the tier (`full` / `team` / `public`) and the legacy
+  `includePatch: false` flag still maps to Team share.
+- Localized export/import preview shows the file's tier.
+
 ## 0.4.0 — 2026-11-22
 
 - **Mode picker**: the panel opens with three ways to sync — file, self-hosted,

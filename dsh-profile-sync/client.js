@@ -113,12 +113,29 @@ window.__ModuleLoader__.load({
         noMissing: '没有需要手动安装的插件。',
         conflictWarn: '本地和远端都改过这些文件，直接应用会丢掉本地改动：{list}',
         shareSection: '分享与导入',
-        shareIntro: '导出的文件包含三个配置文件（含 provider/模型设置，不含 API Key）。可以直接发给朋友，或用 U 盘拷到另一台电脑导入——不需要服务器，也不需要域名。',
-        includePatch: '包含 provider 设置（cordis.patch.yml）',
-        includePatchHint: '关掉后只导出插件清单与依赖，对方保留自己的模型配置',
+        shareIntro: '导出分三档：换电脑迁移用「完整迁移」，给队友用「团队分享」，公开发到网上用「公开清单」。都不含 API Key。',
+        exportTier: '导出内容',
+        tierFull: '① 完整迁移',
+        tierTeam: '② 团队分享',
+        tierPublic: '③ 公开清单',
+        tierFullHint: '三个配置文件都带上（含 provider / 模型设置、本机配置），换自己另一台电脑时用。',
+        tierTeamHint: '插件清单 + 依赖 + pnpm 工作区，不带 cordis.patch.yml；队友保留自己的模型配置和 API Key。',
+        tierPublicHint: '只有插件名和版本号，不含任何配置、设备名或 profile 信息；可以直接贴到网上或群里。',
         exportFile: '导出配置文件',
         exportCopy: '复制配置内容',
-        exportDone: '已导出 {name}（{files} 个文件，{bundles} 个插件）。',
+        exportDone: '已导出 {name}（{tier}：{detail}）。',
+        exportDetailFull: '{files} 个文件 · {bundles} 个插件',
+        exportDetailTeam: '{files} 个文件（不含 provider 设置）· {bundles} 个插件',
+        exportDetailPublic: '{bundles} 个插件，仅名称与版本',
+        tierLabel: '内容等级',
+        tierNameFull: '完整迁移',
+        tierNameTeam: '团队分享',
+        tierNamePublic: '公开清单',
+        pluginListPreview: '公开插件清单（{count} 个插件）',
+        pluginListHint: '导入公开清单只会安装本机缺少的插件，不会写入或覆盖任何配置文件。',
+        importConfirmPlugins: '安装缺少的插件',
+        importedPlugins: '已处理公开清单 {name}：安装 {count} 个插件。',
+        importNoChangePlugins: '清单里的插件本机都已安装，无需导入。',
         exportCopied: '配置内容已复制到剪贴板。',
         importPick: '选择文件导入',
         importPaste: '粘贴内容导入',
@@ -234,12 +251,29 @@ window.__ModuleLoader__.load({
         noMissing: 'Nothing needs a manual install.',
         conflictWarn: 'Both sides changed these files; applying would drop the local edits: {list}',
         shareSection: 'Share and import',
-        shareIntro: 'The exported file holds the three config files (provider/model settings included, API keys not). Send it to a friend or carry it on a USB stick to another machine — no server and no domain needed.',
-        includePatch: 'Include provider settings (cordis.patch.yml)',
-        includePatchHint: 'Turn off to share only the plugin list and dependencies, leaving the receiver\'s model setup untouched',
+        shareIntro: 'Export comes in three tiers: full migration for moving to your own machine, team share for teammates, and a public list for posting online. None includes API keys.',
+        exportTier: 'What to export',
+        tierFull: '① Full migration',
+        tierTeam: '② Team share',
+        tierPublic: '③ Public list',
+        tierFullHint: 'All three config files, including provider/model settings and machine config. For your own other computer.',
+        tierTeamHint: 'Plugin list + dependencies + pnpm workspace without cordis.patch.yml, so teammates keep their own model setup and API keys.',
+        tierPublicHint: 'Plugin names and versions only — no config, device name or profile info. Safe to post online or in a group chat.',
         exportFile: 'Export config file',
         exportCopy: 'Copy config text',
-        exportDone: 'Exported {name} ({files} files, {bundles} plugins).',
+        exportDone: 'Exported {name} ({tier}: {detail}).',
+        exportDetailFull: '{files} files · {bundles} plugins',
+        exportDetailTeam: '{files} files (no provider settings) · {bundles} plugins',
+        exportDetailPublic: '{bundles} plugins, names and versions only',
+        tierLabel: 'Tier',
+        tierNameFull: 'Full migration',
+        tierNameTeam: 'Team share',
+        tierNamePublic: 'Public list',
+        pluginListPreview: 'Public plugin list ({count} plugins)',
+        pluginListHint: 'Importing a public list only installs missing plugins; it does not write or overwrite any config file.',
+        importConfirmPlugins: 'Install missing plugins',
+        importedPlugins: 'Processed public list {name}: {count} plugin(s) installed.',
+        importNoChangePlugins: 'Every plugin in the list is already installed; nothing to do.',
         exportCopied: 'Config text copied to clipboard.',
         importPick: 'Import from file',
         importPaste: 'Import by pasting',
@@ -456,6 +490,11 @@ window.__ModuleLoader__.load({
       return String(template).replace(/\{(\w+)\}/g, (match, key) => (key in values ? String(values[key]) : match))
     }
 
+    /** Localized label for one export tier. */
+    function tierName(t, tier) {
+      return t(tier === 'team' ? 'tierNameTeam' : tier === 'public' ? 'tierNamePublic' : 'tierNameFull')
+    }
+
     function relativeTime(iso) {
       if (typeof iso !== 'string' || iso === '') return '—'
       const then = Date.parse(iso)
@@ -620,7 +659,7 @@ window.__ModuleLoader__.load({
       const [importText, setImportText] = React.useState('')
       const [showPaste, setShowPaste] = React.useState(false)
       const [openImportFile, setOpenImportFile] = React.useState(null)
-      const [includePatch, setIncludePatch] = React.useState(true)
+      const [exportTier, setExportTier] = React.useState('full')
       const [cmdCopied, setCmdCopied] = React.useState(false)
       const [modeChoice, setModeChoice] = React.useState(() => {
         try {
@@ -794,18 +833,20 @@ window.__ModuleLoader__.load({
 
       const exportFile = () =>
         run('export', async () => {
-          const data = await call('export', { includePatch })
+          const data = await call('export', { tier: exportTier })
           downloadFile(data.filename, data.content)
-          return fmt(t('exportDone'), {
-            name: data.filename,
-            files: Array.isArray(data.files) ? data.files.length : 0,
-            bundles: data.bundles ?? 0,
-          })
+          const tier = data.tier ?? exportTier
+          const files = Array.isArray(data.files) ? data.files.length : 0
+          const detail =
+            tier === 'public'
+              ? fmt(t('exportDetailPublic'), { bundles: data.bundles ?? 0 })
+              : fmt(t(tier === 'team' ? 'exportDetailTeam' : 'exportDetailFull'), { files, bundles: data.bundles ?? 0 })
+          return fmt(t('exportDone'), { name: data.filename, tier: tierName(t, tier), detail })
         })
 
       const copyExport = () =>
         run('export', async () => {
-          const data = await call('export', { includePatch })
+          const data = await call('export', { tier: exportTier })
           const okCopy = await copyText(data.content)
           return okCopy ? t('exportCopied') : '复制失败，请改用「导出配置文件」'
         })
@@ -838,6 +879,16 @@ window.__ModuleLoader__.load({
           const name = data.importedFrom === '' ? importPreview.fileName : data.importedFrom
           setImportPreview(null)
           setApplyResult({ failed: data.failed ?? [], manualPrompt: data.manualPrompt ?? '' })
+          if (data.kind === 'plugin-list') {
+            const installedNames = Array.isArray(data.installed) ? data.installed.map((item) => item.name) : []
+            const parts = [fmt(t('importedPlugins'), { name, count: installedNames.length })]
+            if (installedNames.length > 0) parts.push(fmt(t('installed'), { list: installedNames.join(', ') }))
+            if (Array.isArray(data.failed) && data.failed.length > 0) {
+              parts.push(fmt(t('failedBundles'), { list: data.failed.map((item) => item.name).join(', ') }))
+            }
+            if (data.restartRequired === true) parts.push(t('restart'))
+            return parts.join('\n')
+          }
           const parts = [fmt(t('importDone'), { name, backup: data.backupPath })]
           if (Array.isArray(data.installed) && data.installed.length > 0) {
             parts.push(fmt(t('installed'), { list: data.installed.map((item) => item.name).join(', ') }))
@@ -1222,17 +1273,29 @@ window.__ModuleLoader__.load({
           { style: styles.section },
           h('div', { style: styles.sectionTitle }, t('shareSection')),
           h('div', { style: styles.hint }, t('shareIntro')),
+          h('div', { style: styles.label }, t('exportTier')),
           h(
-            'label',
-            { style: { ...styles.row, gap: '6px', cursor: 'pointer' } },
-            h('input', {
-              type: 'checkbox',
-              checked: includePatch,
-              onChange: (event) => setIncludePatch(event.target.checked),
-            }),
-            h('span', { style: styles.label }, t('includePatch')),
+            'div',
+            { style: styles.row },
+            ...[
+              ['full', 'tierFull'],
+              ['team', 'tierTeam'],
+              ['public', 'tierPublic'],
+            ].map(([id, labelKey]) =>
+              h(
+                'button',
+                {
+                  key: id,
+                  type: 'button',
+                  style: exportTier === id ? styles.modeActive : styles.modeIdle,
+                  onClick: () => setExportTier(id),
+                  disabled: busy !== '',
+                },
+                h('span', { style: styles.modeLabel }, t(labelKey)),
+              ),
+            ),
           ),
-          h('div', { style: styles.hint }, t('includePatchHint')),
+          h('div', { style: styles.hint }, t(`tier${exportTier === 'full' ? 'Full' : exportTier === 'team' ? 'Team' : 'Public'}Hint`)),
           h(
             'div',
             { style: styles.row },
@@ -1296,16 +1359,45 @@ window.__ModuleLoader__.load({
             : h(
                 'div',
                 { style: { ...styles.section, marginTop: '4px' } },
-                h('div', { style: styles.sectionTitle }, fmt(t('importPreviewTitle'), { name: importPreview.fileName })),
                 h(
                   'div',
-                  { style: styles.hint },
-                  `${t('importFrom')}：${importPreview.file?.device?.name ?? '—'} · ${importPreview.file?.updatedAt ?? '—'}`,
+                  { style: styles.sectionTitle },
+                  importPreview.kind === 'plugin-list'
+                    ? fmt(t('pluginListPreview'), { count: importPreview.file?.plugins?.length ?? 0 })
+                    : fmt(t('importPreviewTitle'), { name: importPreview.fileName }),
                 ),
+                importPreview.kind === 'plugin-list'
+                  ? h('div', { style: styles.hint }, t('pluginListHint'))
+                  : h(
+                      'div',
+                      { style: styles.hint },
+                      `${t('importFrom')}：${importPreview.file?.device?.name ?? '—'} · ${importPreview.file?.updatedAt ?? '—'} · ${t('tierLabel')}：${
+                        tierName(t, importPreview.file?.tier ?? 'full')
+                      }`,
+                    ),
                 Array.isArray(importPreview.file?.ignored) && importPreview.file.ignored.length > 0
                   ? h('div', { style: styles.hint }, fmt(t('importIgnored'), { list: importPreview.file.ignored.join('、') }))
                   : null,
-                importPreview.requiresForce === false ? h('div', { style: styles.hint }, t('importNoChange')) : null,
+                importPreview.requiresForce === false
+                  ? h(
+                      'div',
+                      { style: styles.hint },
+                      importPreview.kind === 'plugin-list' ? t('importNoChangePlugins') : t('importNoChange'),
+                    )
+                  : null,
+                importPreview.kind === 'plugin-list'
+                  ? h(
+                      'ul',
+                      { style: styles.list },
+                      (importPreview.file?.plugins ?? []).map((plugin) =>
+                        h(
+                          'li',
+                          { key: `import-plugin:${plugin.name}` },
+                          `${plugin.name}${plugin.version === '' ? '' : `@${plugin.version}`}`,
+                        ),
+                      ),
+                    )
+                  : null,
                 ...(importPreview.files ?? [])
                   .filter((row) => row.status !== 'same')
                   .map((row) =>
@@ -1345,7 +1437,7 @@ window.__ModuleLoader__.load({
                       disabled: busy !== '' || importPreview.requiresForce === false,
                       onClick: () => void confirmImport(),
                     },
-                    t('importConfirm'),
+                    importPreview.kind === 'plugin-list' ? t('importConfirmPlugins') : t('importConfirm'),
                   ),
                   h(
                     'button',

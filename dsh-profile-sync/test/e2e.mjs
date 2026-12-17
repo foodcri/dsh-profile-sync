@@ -338,10 +338,39 @@ try {
   const pluginsOnly = await callRoute(routes, 'export', { includePatch: false })
   const pluginsOnlyFiles = Object.keys(JSON.parse(pluginsOnly.payload.data.content).snapshot.files)
   check(
-    '可以只导出插件清单（不含 provider 设置）',
-    pluginsOnlyFiles.length === 2 && !pluginsOnlyFiles.includes('cordis.patch.yml'),
+    '旧参数 includePatch:false 仍映射为「团队分享」档',
+    pluginsOnlyFiles.length === 2 &&
+      !pluginsOnlyFiles.includes('cordis.patch.yml') &&
+      pluginsOnly.payload.data.tier === 'team',
     pluginsOnlyFiles.join(', '),
   )
+
+  const teamExport = await callRoute(routes, 'export', { tier: 'team' })
+  const teamEnv = JSON.parse(teamExport.payload.data.content)
+  check(
+    '「团队分享」档只含两个文件并标注 tier',
+    teamExport.payload.data.tier === 'team' &&
+      teamEnv.tier === 'team' &&
+      Object.keys(teamEnv.snapshot.files).length === 2 &&
+      !teamEnv.snapshot.files['cordis.patch.yml'],
+    JSON.stringify({ tier: teamEnv.tier, files: Object.keys(teamEnv.snapshot.files) }),
+  )
+
+  const publicExport = await callRoute(routes, 'export', { tier: 'public' })
+  const publicEnv = JSON.parse(publicExport.payload.data.content)
+  check(
+    '「公开清单」档只有插件名和版本',
+    publicExport.payload.data.tier === 'public' &&
+      publicEnv.tier === 'public' &&
+      Array.isArray(publicEnv.plugins) &&
+      publicEnv.plugins.length > 0 &&
+      publicEnv.snapshot === undefined &&
+      !('files' in publicEnv) &&
+      publicEnv.plugins.every((item) => typeof item.name === 'string' && typeof item.version === 'string') &&
+      !JSON.stringify(publicEnv).includes('cordis.patch.yml'),
+    JSON.stringify(publicEnv).slice(0, 240),
+  )
+  check('公开导出文件名不带设备名', !/FoodCrime/.test(publicExport.payload.data.filename), publicExport.payload.data.filename)
 
   const homeC = join(work, 'home-c')
   const profileC = join(homeC, 'profiles', 'desktop')
@@ -383,6 +412,50 @@ try {
   check('导入后补丁层与来源一致', cPatch === 'A: 4\n', JSON.stringify(cPatch))
   const evilWritten = await stat(join(profileC, 'evil.txt')).then(() => true).catch(() => false)
   check('未知文件没有被写入 profile', evilWritten === false)
+
+  // Importing a public-tier plugin list installs missing plugins only and
+  // leaves every configuration file untouched.
+  const publicList = {
+    format: 'dsh-profile-sync',
+    version: 1,
+    tier: 'public',
+    exportedAt: new Date().toISOString(),
+    plugins: [{ name: 'dsh-public-only', version: '1.2.3' }],
+  }
+  const publicPreview = await callRoute(routes, 'import', {
+    content: JSON.stringify(publicList),
+    fileName: 'public.json',
+  })
+  check(
+    '公开清单预览显示缺失插件',
+    publicPreview.payload.ok === true &&
+      publicPreview.payload.data.kind === 'plugin-list' &&
+      publicPreview.payload.data.files.length === 0 &&
+      publicPreview.payload.data.missing.some((entry) => entry.name === 'dsh-public-only'),
+    JSON.stringify(publicPreview.payload).slice(0, 240),
+  )
+  const beforePublicPatch = await readFile(join(profileC, 'cordis.patch.yml'), 'utf8')
+  const beforePublicManifest = await readFile(join(profileC, 'package.json'), 'utf8')
+  const installedBeforePublic = machine.installed.length
+  const publicApplied = await callRoute(routes, 'import', {
+    content: JSON.stringify(publicList),
+    fileName: 'public.json',
+    apply: true,
+    force: true,
+  })
+  check(
+    '公开清单导入只安装插件',
+    publicApplied.payload.ok === true &&
+      publicApplied.payload.data.kind === 'plugin-list' &&
+      publicApplied.payload.data.installed.some((entry) => entry.name === 'dsh-public-only') &&
+      machine.installed.length === installedBeforePublic + 1,
+    JSON.stringify(publicApplied.payload).slice(0, 240),
+  )
+  check(
+    '公开清单导入不改任何配置文件',
+    (await readFile(join(profileC, 'cordis.patch.yml'), 'utf8')) === beforePublicPatch &&
+      (await readFile(join(profileC, 'package.json'), 'utf8')) === beforePublicManifest,
+  )
 
   const sameAgain = await callRoute(routes, 'import', { content: exported.payload.data.content })
   check('本地已一致时不需要强制确认', sameAgain.payload.data.requiresForce === false)

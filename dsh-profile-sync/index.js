@@ -16,6 +16,7 @@ import { homedir, hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import {
+  EXPORT_TIERS,
   SYNCED_FILES,
   applySnapshot,
   backupProfileFiles,
@@ -28,6 +29,7 @@ import {
   hashesOf,
   hashText,
   parseSnapshotFile,
+  pluginListEnvelope,
   readProfileFiles,
   syncStateOf,
   unifiedDiff,
@@ -574,18 +576,60 @@ async function previewRemote(ctx) {
   }
 }
 
-/** Describe what importing one exported file would change. */
+/**
+ * Describe what importing one exported file would change.
+ *
+ * A `public` tier file carries only a plugin list (names and versions): there
+ * is nothing to overwrite, so the preview is a list of missing plugins and the
+ * import installs them.
+ */
 async function previewFile(ctx, content, fileName) {
   const parsed = parseSnapshotFile(content)
   if (parsed.problem !== undefined) throw new SyncError('bad-file', parsed.problem)
+  const name = typeof fileName === 'string' ? fileName : ''
+
+  if (parsed.kind === 'plugin-list') {
+    const localFiles = await readProfileFiles(profileDir())
+    const localFilesInfo = {
+      digest: digestOf(localFiles),
+      files: Object.fromEntries(SYNCED_FILES.map((file) => [file, filesEntry(localFiles[file])])),
+    }
+    const remoteText = JSON.stringify({
+      dependencies: Object.fromEntries(parsed.plugins.map((plugin) => [plugin.name, plugin.version])),
+    })
+    const missing = dependencyPlan({ remoteText, localText: localFiles['package.json'] })
+    return {
+      source: 'file',
+      kind: 'plugin-list',
+      tier: 'public',
+      file: {
+        name,
+        tier: 'public',
+        exportedAt: parsed.exportedAt,
+        plugins: parsed.plugins,
+        ignored: [],
+      },
+      local: localFilesInfo,
+      diff: { changed: [], added: [], removed: [] },
+      files: [],
+      diffs: {},
+      missing,
+      manualPrompt: manualInstallPrompt({ profile: profileName(), entries: missing }),
+      state: missing.length === 0 ? 'in-sync' : 'never-synced',
+      requiresForce: missing.length > 0,
+    }
+  }
+
   const base = await previewAgainstLocal(ctx, parsed.snapshot)
   const identical = base.localDigest === parsed.snapshot.digest
   return {
     source: 'file',
+    kind: 'snapshot',
     file: {
-      name: typeof fileName === 'string' ? fileName : '',
+      name,
       ...snapshotMeta(parsed.snapshot),
       ignored: parsed.ignored,
+      tier: parsed.tier,
     },
     local: base.local,
     diff: base.diff,
@@ -599,11 +643,14 @@ async function previewFile(ctx, content, fileName) {
   }
 }
 
-/** Back up, write, and install what the snapshot needs. */
-async function writeSnapshotToProfile(ctx, { snapshot, missing }) {
-  const backupPath = await backupProfileFiles(profileDir(), join(stateDir(), 'backups'))
-  const written = await applySnapshot({ profileDir: profileDir(), snapshot })
-
+/**
+ * Install the missing profile dependencies that are safe to install
+ * automatically, and report the rest with a reason.
+ * @param {import('@deepseek-ai/cordis').Context} ctx
+ * @param {Array<{name: string, spec?: string, installable?: boolean, localInstall?: boolean, reason?: string}>} missing
+ * @returns {Promise<{installed: Array<object>, failed: Array<object>}>}
+ */
+async function installMissingPlugins(ctx, missing) {
   const installed = []
   const failed = []
   for (const entry of missing) {
@@ -633,6 +680,28 @@ async function writeSnapshotToProfile(ctx, { snapshot, missing }) {
       })
     }
   }
+  return { installed, failed }
+}
+
+/** Build the copy-ready install prompt for a list of failures. */
+function promptForFailures(failed) {
+  return manualInstallPrompt({
+    profile: profileName(),
+    entries: failed.map((entry) => ({
+      name: entry.name,
+      spec: entry.spec,
+      localInstall: entry.localInstall === true,
+      reason: entry.message,
+    })),
+  })
+}
+
+/** Back up, write, and install what the snapshot needs. */
+async function writeSnapshotToProfile(ctx, { snapshot, missing }) {
+  const backupPath = await backupProfileFiles(profileDir(), join(stateDir(), 'backups'))
+  const written = await applySnapshot({ profileDir: profileDir(), snapshot })
+
+  const { installed, failed } = await installMissingPlugins(ctx, missing)
 
   // Installing can append to the bundle selection or rewrite dependency specs;
   // write the snapshot's manifest once more so the file matches the source
@@ -643,15 +712,6 @@ async function writeSnapshotToProfile(ctx, { snapshot, missing }) {
 
   const after = await readProfileFiles(profileDir())
   const digest = digestOf(after)
-  const manualPrompt = manualInstallPrompt({
-    profile: profileName(),
-    entries: failed.map((entry) => ({
-      name: entry.name,
-      spec: entry.spec,
-      localInstall: entry.localInstall === true,
-      reason: entry.message,
-    })),
-  })
   return {
     digest,
     hashes: hashesOf(after),
@@ -660,7 +720,7 @@ async function writeSnapshotToProfile(ctx, { snapshot, missing }) {
     missingLocally: written.removed,
     installed,
     failed,
-    manualPrompt,
+    manualPrompt: promptForFailures(failed),
     restartRequired: installed.length > 0 || written.written.includes('package.json'),
   }
 }
@@ -695,31 +755,77 @@ async function importFile(ctx, { content, fileName, apply = false, force = false
     return preview
   }
   if (!force && preview.requiresForce) {
-    throw new SyncError('confirmation-required', '导入会覆盖本地配置（会先自动备份）。', { state: preview.state })
+    throw new SyncError(
+      'confirmation-required',
+      preview.kind === 'plugin-list'
+        ? '导入会安装这份公开清单里缺少的插件（先备份当前配置）。'
+        : '导入会覆盖本地配置（会先自动备份）。',
+      { state: preview.state },
+    )
+  }
+  if (preview.kind === 'plugin-list') {
+    // The public tier carries no files: importing only installs the plugins
+    // named in the list, it never rewrites the profile's configuration.
+    const { installed, failed } = await installMissingPlugins(ctx, preview.missing)
+    return {
+      ok: true,
+      kind: 'plugin-list',
+      tier: 'public',
+      importedFrom: preview.file.name,
+      installed,
+      failed,
+      manualPrompt: promptForFailures(failed),
+      restartRequired: installed.length > 0,
+    }
   }
   const result = await writeSnapshotToProfile(ctx, { snapshot: preview.snapshot, missing: preview.missing })
   return { ok: true, importedFrom: preview.file.name, ...result }
 }
 
-/** Build the file a user hands to another machine or a friend. */
-async function exportSnapshot(ctx, { includePatch = true } = {}) {
+/**
+ * Build the file a user hands to another machine or a friend.
+ *
+ * `full` — every synced file (machine migration).
+ * `team` — drops `cordis.patch.yml`, so the receiver keeps its own providers
+ *          and model setup (sharing with teammates).
+ * `public` — only plugin names and registry versions; nothing about the
+ *          profile, device or provider settings (posting online).
+ */
+async function exportSnapshot(ctx, { tier, includePatch } = {}) {
+  const normalized =
+    typeof tier === 'string' && EXPORT_TIERS.includes(tier) ? tier : includePatch === false ? 'team' : 'full'
   const context = await contextOf(ctx)
   const snapshot = await localSnapshot(context)
-  if (!includePatch) {
-    // Sharing with a friend usually means "my plugin list", not "my provider
+  // Local date, not UTC: an evening export in CST must not be dated yesterday.
+  const stamp = new Date().toLocaleDateString('sv-SE')
+  const device = (context.settings.deviceName === '' ? 'dsh' : context.settings.deviceName).replace(/[^a-zA-Z0-9_-]+/g, '-')
+
+  if (normalized === 'public') {
+    const plugins = snapshot.bundles
+      .filter((bundle) => typeof bundle.name === 'string' && typeof bundle.version === 'string' && bundle.version !== '')
+      .map((bundle) => ({ name: bundle.name, version: bundle.version }))
+    return {
+      filename: `dsh-profile-plugins-${stamp}.json`,
+      content: `${JSON.stringify(pluginListEnvelope(plugins), null, 2)}\n`,
+      files: [],
+      bundles: plugins.length,
+      tier: 'public',
+    }
+  }
+
+  if (normalized === 'team') {
+    // Sharing with a teammate usually means "my plugin list", not "my provider
     // setup": dropping the patch layer keeps their models and keys untouched.
     delete snapshot.files['cordis.patch.yml']
     snapshot.digest = digestOf(Object.fromEntries(Object.entries(snapshot.files).map(([name, entry]) => [name, entry.content])))
   }
-  // Local date, not UTC: an evening export in CST must not be dated yesterday.
-  const stamp = new Date().toLocaleDateString('sv-SE')
-  const device = (context.settings.deviceName === '' ? 'dsh' : context.settings.deviceName).replace(/[^a-zA-Z0-9_-]+/g, '-')
+
   return {
-    filename: `dsh-profile-${device}-${stamp}.json`,
-    content: `${JSON.stringify(exportEnvelope(snapshot), null, 2)}\n`,
+    filename: `dsh-profile-${device}-${stamp}${normalized === 'team' ? '-team' : ''}.json`,
+    content: `${JSON.stringify(exportEnvelope(snapshot, normalized), null, 2)}\n`,
     files: Object.keys(snapshot.files),
     bundles: snapshot.bundles.length,
-    includePatch,
+    tier: normalized,
   }
 }
 
@@ -817,7 +923,11 @@ function routeTable(ctx) {
       delete preview.snapshot
       return preview
     },
-    export: async (body) => exportSnapshot(ctx, { includePatch: body.includePatch !== false }),
+    export: async (body) =>
+      exportSnapshot(ctx, {
+        tier: typeof body.tier === 'string' ? body.tier : undefined,
+        includePatch: body.includePatch !== false,
+      }),
     import: async (body) =>
       importFile(ctx, {
         content: typeof body.content === 'string' ? body.content : '',

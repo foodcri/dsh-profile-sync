@@ -54,6 +54,11 @@ then restart DSH. The bundle's page under **Plugins** carries the panel.
   when the spec is a plain registry version. Anything else (`link:` dirs, git
   URLs) is reported with a **copy-ready install prompt** you can paste into a DSH
   conversation.
+- **File-based sharing in three tiers**: **Full migration** exports all three
+  files, **Team share** drops `cordis.patch.yml` so the receiver keeps their own
+  model setup and keys, and **Public list** exports only plugin names and
+  registry versions — importing a public list installs missing plugins without
+  writing any config file.
 - **An agent tool**, `profile_sync`, with `status` / `push` / `pull` / `apply`
   — the same functions the panel calls.
 
@@ -62,8 +67,8 @@ then restart DSH. The bundle's page under **Plugins** carries the panel.
 A snapshot contains `cordis.patch.yml`, which supports `!!js` expressions
 evaluated at profile start. **Applying a snapshot from someone you do not trust
 is equivalent to running their code.** The panel always shows the diff before
-writing and backs up first; export with *Include provider settings* turned off
-when sharing only a plugin list.
+writing and backs up first; choose **Team share** (no patch layer) or **Public
+list** (plugin names and versions only) when sharing.
 
 API keys never travel: the patch file stores `apiKeyEnv` references, and the
 values stay in `~/.dsh/.credentials.yaml`.

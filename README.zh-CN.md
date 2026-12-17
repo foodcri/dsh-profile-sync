@@ -55,6 +55,7 @@ pnpm add "github:foodcri/dsh-profile-sync#path:dsh-profile-sync"
 - **快照同步**：一个很小的自建 HTTP 服务，命名空间由「登录账号 + 同步密钥」派生，换账号或换密钥就是另一份数据。
 - **逐文件冲突归因**：`两边都改` / `仅本地` / `仅远端` / `本地缺失` / `远端没有` / `一致`，每个差异都能展开统一的 diff。
 - **不自动合并**：`cordis.patch.yml` 里有 `!!js` 表达式和注释，二选一比自动合并安全。冲突写入需要确认，且先备份。
+- **三档导出**：**完整迁移**（三个文件全带）、**团队分享**（不带 `cordis.patch.yml`，队友保留自己的模型配置）、**公开清单**（只有插件名和版本号，导入只装缺少的插件、不改任何配置文件）。
 - **装不上的插件自动提示**：registry 版本会通过插件管理器自动装；`link:` 目录、git 依赖等会生成一段可复制的安装提示词。
 - **Agent 工具** `profile_sync`（`status` / `push` / `pull` / `apply`），和面板调用的是同一套函数。
 - **无构建步骤、无第三方依赖**：两端都是纯 ES 模块。
@@ -62,8 +63,8 @@ pnpm add "github:foodcri/dsh-profile-sync#path:dsh-profile-sync"
 ## 安全（一句话版）
 
 快照是代码不是数据：`cordis.patch.yml` 支持 Loader 启动时求值的 `!!js` 表达式，
-所以应用来路不明的快照等于运行对方的代码。面板永远先显示 diff、先备份；只分享插件
-清单时可以不导出补丁层。API Key 存在 `~/.dsh/.credentials.yaml`，不会离开本机。
+所以应用来路不明的快照等于运行对方的代码。面板永远先显示 diff、先备份；分享时可选
+「团队分享」（不带补丁层）或「公开清单」（只有插件名和版本号）。API Key 存在 `~/.dsh/.credentials.yaml`，不会离开本机。
 本机面板写入接口有 CSRF 与 DNS rebinding 防护，细节见 [SECURITY.md](SECURITY.md)。
 
 ## 仓库结构
