@@ -15,6 +15,8 @@ All notable changes to this plugin. Versions follow the `version` field in
   The envelope records the tier (`full` / `team` / `public`) and the legacy
   `includePatch: false` flag still maps to Team share.
 - Localized export/import preview shows the file's tier.
+- Trust guard accepts the Desktop shell's `dsh-app://app` origin and forwarded
+  `Host: app`, while still rejecting a web page that fakes `Host: app`.
 
 ## 0.4.0 — 2026-11-22
 

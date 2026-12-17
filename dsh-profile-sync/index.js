@@ -985,24 +985,39 @@ function makeTrustCheck(ctx, connection) {
     }
 
     const hostHeader = String(req.headers?.host ?? '')
-    if (!hostAllowed(hostHeader, extraHosts)) return { ok: false, reason: `host not allowed: ${hostHeader}` }
+    const origin = req.headers?.origin
 
     // A browser always sends Origin on cross-site requests, and on same-site
-    // POSTs. Absent Origin means a non-browser client on this machine.
-    const origin = req.headers?.origin
+    // POSTs. Absent Origin means a non-browser client on this machine, or a
+    // same-origin GET from the Desktop shell.
+    let originUrl
     if (typeof origin === 'string' && origin !== '') {
-      let originHost
       try {
-        originHost = new URL(origin).hostname.toLowerCase()
+        originUrl = new URL(origin)
       } catch {
         return { ok: false, reason: `malformed origin: ${origin}` }
       }
-      const forwarded = req.headers?.['x-forwarded-host']
-      const candidates = [hostHeader, typeof forwarded === 'string' ? forwarded : '']
-        .map((value) => bareHost(value))
-        .filter((value) => value !== '')
-      if (!candidates.includes(originHost)) return { ok: false, reason: `origin mismatch: ${origin}` }
     }
+
+    // The Desktop shell serves the page from `dsh-app://app` and forwards the
+    // request to the Host; a web page cannot forge that scheme as its Origin.
+    if (originUrl !== undefined && originUrl.protocol === 'dsh-app:') return { ok: true }
+
+    if (originUrl === undefined) {
+      // The Desktop shell's forwarded GET may carry `Host: app`; it can only
+      // reach the read-only status endpoint because every other route
+      // requires POST and a JSON content type.
+      if (hostAllowed(hostHeader, extraHosts) || bareHost(hostHeader) === 'app') return { ok: true }
+      return { ok: false, reason: `host not allowed: ${hostHeader}` }
+    }
+
+    if (!hostAllowed(hostHeader, extraHosts)) return { ok: false, reason: `host not allowed: ${hostHeader}` }
+    const originHost = originUrl.hostname.toLowerCase()
+    const forwarded = req.headers?.['x-forwarded-host']
+    const candidates = [hostHeader, typeof forwarded === 'string' ? forwarded : '']
+      .map((value) => bareHost(value))
+      .filter((value) => value !== '')
+    if (!candidates.includes(originHost)) return { ok: false, reason: `origin mismatch: ${origin}` }
     return { ok: true }
   }
 }

@@ -519,6 +519,27 @@ try {
   })
   check('同源请求仍然放行', sameOrigin.status === 200, `${sameOrigin.status}`)
 
+  const desktopShell = await rawRoute('desktop-shell', {
+    url: '/profile-sync/api/status',
+    method: 'GET',
+    headers: { host: 'app', origin: 'dsh-app://app' },
+  })
+  check('Desktop shell 的 dsh-app://app 来源放行', desktopShell.status === 200, `${desktopShell.status}`)
+
+  const desktopShellPost = await rawRoute('desktop-shell-post', {
+    url: '/profile-sync/api/export',
+    headers: { host: 'app', origin: 'dsh-app://app', 'content-type': 'application/json' },
+    body: '{"tier":"public"}',
+  })
+  check('Desktop shell 的 POST 放行', desktopShellPost.status === 200, `${desktopShellPost.status}`)
+
+  const shellSpoof = await rawRoute('shell-spoof', {
+    url: '/profile-sync/api/export',
+    headers: { host: 'app', origin: 'http://app', 'content-type': 'application/json' },
+    body: '{}',
+  })
+  check('伪造 Host: app 的网站请求被拒绝', shellSpoof.status === 403, `${shellSpoof.status}`)
+
   // ── untrusted snapshot hardening ──
   const hostile = JSON.parse(exported.payload.data.content).snapshot
   hostile.files['package.json'] = {
