@@ -3,6 +3,43 @@
 All notable changes to this plugin. Versions follow the `version` field in
 `dsh-profile-sync/package.json`.
 
+## 0.8.0 — 2026-12-19
+
+Mobility / “home, office, travel” feature pass (research: `docs/MOBILITY.zh-CN.md`):
+
+- **“What travels” inventory (`status.inventory` + panel section)**: live
+  counts and sizes of each tier's contents on this machine — full files/bytes,
+  bundles, auto-installable vs manual dependencies with reasons, `apiKeyEnv`
+  names, `!!js` occurrences; team/public contents; plus local-only data left
+  behind: credentials (bytes/records/referenced keys), sessions, attachments,
+  workspace index (projects/archived/pinned), rewind checkpoints, Mnemon
+  memory/documents, schedules, storages. Names, counts and sizes only; never
+  secret values, file contents or paths. Bounded recursive scan (20k files cap),
+  read-only and works in file mode.
+- **Optional encrypted API-key vault (panel-only)**: export API keys referenced
+  by `apiKeyEnv` in `cordis.patch.yml` that are stored in the local credential
+  file (`source: 'file'`) into a passphrase-encrypted file
+  (`dsh-profile-sync-vault`, scrypt N=16384,r=8,p=1 + AES-256-GCM, random
+  salt/IV, fixed AAD). Passphrase (>=8 chars) is never stored; env-only keys,
+  unresolvable refs and all `records` (login/authorization) are excluded. The
+  file never goes through the sync service or the agent tool. Import previews
+  only names + existing conflicts; values never returned to the client;
+  overwriting existing keys requires explicit `overwrite`; wrong passphrase or
+  tampered ciphertext/tag is rejected as `vault-invalid`.
+  New routes: `vault-export`, `vault-import`.
+- Tests: e2e **125/125** (inventory counts/no-leak, vault crypto round-trip,
+  wrong passphrase/tamper, preview, conflict overwrite, env-only skip/no refs),
+  panel **27/27** (inventory section + vault export error/success/no plaintext).
+- Docs: `docs/MOBILITY.zh-CN.md` (measured profile inventory and priority for
+  hybrid workers), `docs/RELEASE-0.8.0.md`, README/GUIDE/SECURITY updates; the
+  release notice now recommends 0.8.0.
+
+Known boundary unchanged: sessions, attachments, workspaces, rewind checkpoints
+and Mnemon memory are **not** synced automatically; the inventory lists their
+sizes so the gap is visible. Local `link:`/pinned-git plugins remain manual.
+Team tier keeps `package.json` dependency specs as written (including local
+paths/git URLs) — use full/public when that matters.
+
 ## 0.7.2 — 2026-12-18
 
 Round-3 convergence fixes:

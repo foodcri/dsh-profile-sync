@@ -6,10 +6,13 @@ A **DeepSeek Harness** plugin that moves a profile's declarative configuration
 between machines. Your plugin list, provider setup and patch layer follow you to
 another computer instead of being rebuilt by hand.
 
-> **Current recommended release: 0.7.2.** Users of 0.7.0 / 0.7.1 should upgrade
-> and restart DSH. No need to regenerate sync keys or reconfigure; existing
-> `state.json` and backups are compatible. See [release notes](dsh-profile-sync/docs/RELEASE-0.7.2.md)
-> for fixes and the real-machine items that are still unverified.
+> **Current recommended release: 0.8.0.** Upgrade from 0.7.x and restart DSH;
+> no need to regenerate sync keys or reconfigure. New: a live **“What travels”
+> inventory** for the home / office / travel workflow, and an optional
+> **passphrase-encrypted API-key vault** carried as a separate file (never
+> through the sync service). See [release notes](dsh-profile-sync/docs/RELEASE-0.8.0.md)
+> and the [mobility research](dsh-profile-sync/docs/MOBILITY.zh-CN.md)
+> (Chinese) for what really migrates and what stays local.
 
 [中文说明](README.zh-CN.md) · [Plugin README](dsh-profile-sync/README.md) · [Guide](dsh-profile-sync/docs/GUIDE.md) · [Security](SECURITY.md)
 
@@ -21,7 +24,12 @@ another computer instead of being rebuilt by hand.
 | `cordis.patch.yml` | provider/model settings, per-plugin config |
 | `pnpm-workspace.yaml` | workspace settings, build-approval policy |
 
-Sessions, `~/.dsh/storages` and API keys are never synced.
+Sessions, `~/.dsh/storages`, plugin data and attachments are never synced as
+part of a config snapshot. API keys stay local by default; the optional vault
+(0.8.0) carries only API keys referenced by `apiKeyEnv` in an encrypted file
+that never touches the sync service. A local inventory shows counts/sizes of
+everything that stays behind, so “full config migration” is not mistaken for a
+whole-device backup.
 
 ## Three ways to sync
 
@@ -79,8 +87,19 @@ pnpm add "github:foodcri/dsh-profile-sync#path:dsh-profile-sync"
 - **Missing plugins install themselves** through the profile's plugin manager
   when the spec is a plain registry version; anything else produces a copy-ready
   install prompt for an agent.
+- **“What travels” inventory (0.8.0)**: the panel and `status.inventory` show
+  live per-tier contents (files, sizes, bundles, manual-only dependencies,
+  `apiKeyEnv` names, `!!js` count) and what stays local (credentials, sessions,
+  attachments, workspaces, rewind checkpoints, Mnemon memory, schedules).
+  Counts/names only — never secret values or file contents.
+- **Encrypted API-key vault (0.8.0, optional)**: export API keys referenced by
+  `apiKeyEnv` and stored in the local credential file into a passphrase-
+  encrypted file (scrypt + AES-256-GCM); import previews key names and requires
+  explicit confirmation before overwriting existing keys. The file never goes
+  through the sync service, passphrase is not stored, env-only keys and login
+  records are not included.
 - **Agent tool** `profile_sync` (`status` / `push` / `pull` / `apply` / `restore`) — the same
-  functions the panel calls.
+  functions the panel calls; vault operations stay panel-only.
 - **No build step, no dependencies.** Plain ES modules on both halves.
 
 ## Safety in one paragraph
@@ -90,8 +109,10 @@ the Loader evaluates at startup, so applying one from someone you do not trust i
 equivalent to running their code. The panel always shows the diff and backs up
 first, and you can pick **Team share** (no patch layer) or **Public list**
 (names and versions only) when sharing. API keys stay in
-`~/.dsh/.credentials.yaml` and never leave the machine. The local panel writes are
-fenced against CSRF and DNS rebinding — see [SECURITY.md](SECURITY.md).
+`~/.dsh/.credentials.yaml` by default and are never sent to the sync service;
+the optional 0.8.0 vault writes a passphrase-encrypted file you carry yourself.
+The local panel writes are fenced against CSRF and DNS rebinding — see
+[SECURITY.md](SECURITY.md).
 
 ## Repository layout
 

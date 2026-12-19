@@ -17,9 +17,17 @@ Pick one of three tiers under **What to export**:
 
 | Tier | What it carries | Use when |
 | --- | --- | --- |
-| **① Full migration** | all three files (`package.json`, `cordis.patch.yml`, `pnpm-workspace.yaml`), including provider/model settings, device name and profile name | moving to your own another machine; requires a second confirmation before export |
-| **② Team share** (default) | `package.json` + `pnpm-workspace.yaml`, **without** `cordis.patch.yml`; device id/name stripped | sharing with teammates so they keep their own model setup, keys and UI preferences |
+| **① Full migration** | all three files (`package.json`, `cordis.patch.yml`, `pnpm-workspace.yaml`), including provider/model settings, device name and profile name; requires a second confirmation before export and is **config only, not a whole-device backup** | moving to your own another machine; for API keys see the optional vault below |
+| **② Team share** (default) | `package.json` + `pnpm-workspace.yaml`, **without** `cordis.patch.yml`; device id/name stripped (dependency specs in `package.json`, including `link:`/git strings, stay as written) | sharing with teammates so they keep their own model setup, keys and UI preferences |
 | **③ Public list** | plugin names and registry versions only (non-registry entries become name-only `version: null`), no config or device/profile info | posting online or in a group chat |
+
+The **What travels** section shows live counts for this profile per tier and what stays local: credentials, sessions, attachments, workspace index, rewind checkpoints, Mnemon memory/documents, schedules and storage data. Only names, counts and sizes are shown.
+
+**Encrypted API-key vault (optional)**
+
+- Carry API keys referenced by `apiKeyEnv` from one computer to a new one as a separate passphrase-encrypted file (scrypt + AES-256-GCM). Only keys stored in `~/.dsh/.credentials.yaml` are included; env-only keys and login/authorization records are not.
+- The file never goes through the sync service, and the passphrase (8+ characters) is not stored. Choose a trusted transfer channel and a strong unique passphrase.
+- Import decrypts and previews names/existing conflicts first; overwriting an existing key needs explicit confirmation. Values are never shown. Vault actions are panel-only.
 
 1. Choose a tier.
 2. **Export config file** downloads a `.json`; **Copy config text** puts the

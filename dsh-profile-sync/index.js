@@ -10,8 +10,8 @@
  * tool (profile_sync) call.
  */
 
-import { randomBytes, randomUUID } from 'node:crypto'
-import { mkdir, readFile, writeFile, appendFile } from 'node:fs/promises'
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID, scryptSync } from 'node:crypto'
+import { appendFile, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { isIP } from 'node:net'
 import { homedir, hostname } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -253,6 +253,180 @@ async function writeSyncKey(ctx, token) {
   )
 }
 
+// ── optional encrypted API-key vault (file hand-off, never sent to the sync service) ──
+
+const VAULT_FORMAT = 'dsh-profile-sync-vault'
+const VAULT_VERSION = 1
+const VAULT_MIN_PASSPHRASE = 8
+const VAULT_SCRYPT = { N: 16384, r: 8, p: 1 }
+const VAULT_AAD = Buffer.from(`${VAULT_FORMAT}:v${VAULT_VERSION}`, 'utf8')
+
+function vaultKey(passphrase, salt) {
+  return scryptSync(passphrase, salt, 32, { N: VAULT_SCRYPT.N, r: VAULT_SCRYPT.r, p: VAULT_SCRYPT.p })
+}
+
+function vaultEnvelope(passphrase, refs) {
+  const salt = randomBytes(16)
+  const iv = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', vaultKey(passphrase, salt), iv)
+  cipher.setAAD(VAULT_AAD)
+  const plaintext = Buffer.from(JSON.stringify({ version: 1, refs }), 'utf8')
+  const data = Buffer.concat([cipher.update(plaintext), cipher.final()])
+  const tag = cipher.getAuthTag()
+  return {
+    format: VAULT_FORMAT,
+    version: VAULT_VERSION,
+    exportedAt: new Date().toISOString(),
+    kdf: { name: 'scrypt', N: VAULT_SCRYPT.N, r: VAULT_SCRYPT.r, p: VAULT_SCRYPT.p, salt: salt.toString('base64url') },
+    cipher: 'aes-256-gcm',
+    iv: iv.toString('base64url'),
+    tag: tag.toString('base64url'),
+    data: data.toString('base64url'),
+  }
+}
+
+/**
+ * Export the API keys referenced by cordis.patch.yml into a passphrase-
+ * encrypted file. Only the derived key leaves this function; the passphrase
+ * is never written to disk or included in the file.
+ */
+async function exportCredentialVault(ctx, { passphrase } = {}) {
+  if (typeof passphrase !== 'string' || passphrase.length < VAULT_MIN_PASSPHRASE) {
+    throw new SyncError('weak-passphrase', `口令至少 ${VAULT_MIN_PASSPHRASE} 个字符`)
+  }
+  const credentials = ctx.get('credentials')
+  if (credentials === undefined) throw new SyncError('no-credentials', '当前 profile 没有凭据服务，无法读取 API Key')
+  const localFiles = await readProfileFiles(profileDir())
+  const refs = apiKeyEnvNames(localFiles['cordis.patch.yml'] ?? '')
+  if (refs.length === 0) {
+    throw new SyncError('no-vault-keys', '当前 cordis.patch.yml 没有 apiKeyEnv 引用的 API Key 可导出')
+  }
+  if (typeof credentials.resolve !== 'function') {
+    throw new SyncError('no-credentials', '当前凭据服务不支持读取 API Key')
+  }
+  const exported = {}
+  const skipped = []
+  for (const ref of refs) {
+    let value = ''
+    try {
+      const hit = await credentials.resolve(ref)
+      // Only keys stored in the local credential file are packed: an
+      // environment-only secret stays on the machine that supplied it.
+      if (hit && typeof hit.value === 'string' && hit.source === 'file') value = hit.value
+    } catch {
+      value = ''
+    }
+    if (value !== '') exported[ref] = value
+    else skipped.push(ref)
+  }
+  if (Object.keys(exported).length === 0) {
+    throw new SyncError('no-vault-keys', `配置引用的 API Key 都没有保存在本机凭据库（环境变量或未设置：${refs.join(', ')}）`)
+  }
+  const envelope = vaultEnvelope(passphrase, exported)
+  const content = `${JSON.stringify(envelope, null, 2)}\n`
+  const stamp = new Date().toLocaleDateString('sv-SE')
+  return {
+    ok: true,
+    filename: `dsh-profile-sync-keys-${stamp}.json`,
+    content,
+    refs: Object.keys(exported),
+    skipped,
+    bytes: Buffer.byteLength(content, 'utf8'),
+  }
+}
+
+function decryptVaultContent(content, passphrase) {
+  try {
+    const envelope = JSON.parse(String(content ?? ''))
+    if (
+      envelope === null ||
+      typeof envelope !== 'object' ||
+      Array.isArray(envelope) ||
+      envelope.format !== VAULT_FORMAT ||
+      envelope.version !== VAULT_VERSION ||
+      envelope.cipher !== 'aes-256-gcm' ||
+      envelope.kdf?.name !== 'scrypt' ||
+      envelope.kdf.N !== VAULT_SCRYPT.N ||
+      envelope.kdf.r !== VAULT_SCRYPT.r ||
+      envelope.kdf.p !== VAULT_SCRYPT.p
+    ) {
+      throw new Error('shape')
+    }
+    const b64 = /^[A-Za-z0-9_-]+$/
+    const saltText = String(envelope.kdf.salt ?? '')
+    const ivText = String(envelope.iv ?? '')
+    const tagText = String(envelope.tag ?? '')
+    const dataText = String(envelope.data ?? '')
+    if (![saltText, ivText, tagText, dataText].every((value) => b64.test(value))) throw new Error('encoding')
+    if (dataText.length > 1024 * 1024) throw new Error('too large')
+    const salt = Buffer.from(saltText, 'base64url')
+    const iv = Buffer.from(ivText, 'base64url')
+    const tag = Buffer.from(tagText, 'base64url')
+    if (salt.length < 16 || salt.length > 64 || iv.length !== 12 || tag.length !== 16) throw new Error('sizes')
+    const decipher = createDecipheriv('aes-256-gcm', vaultKey(passphrase, salt), iv)
+    decipher.setAAD(VAULT_AAD)
+    decipher.setAuthTag(tag)
+    const plaintext = Buffer.concat([decipher.update(Buffer.from(dataText, 'base64url')), decipher.final()])
+    const parsed = JSON.parse(plaintext.toString('utf8'))
+    if (parsed?.version !== 1 || parsed.refs === null || typeof parsed.refs !== 'object' || Array.isArray(parsed.refs)) {
+      throw new Error('payload')
+    }
+    const entries = Object.entries(parsed.refs)
+    if (entries.length === 0 || entries.length > 200) throw new Error('count')
+    for (const [name, value] of entries) {
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error('ref name')
+      if (typeof value !== 'string' || value === '' || value.length > 16384 || /[\r\n\0]/.test(value)) throw new Error('ref value')
+    }
+    return parsed.refs
+  } catch {
+    throw new SyncError('vault-invalid', '凭据文件无效、已损坏，或口令不正确')
+  }
+}
+
+/**
+ * Preview or apply an encrypted API-key vault. Values never leave the host;
+ * a preview lists only names and whether this machine already has that key.
+ */
+async function importCredentialVault(ctx, { content, passphrase, apply = false, overwrite = false } = {}) {
+  const credentials = ctx.get('credentials')
+  if (credentials === undefined) throw new SyncError('no-credentials', '当前 profile 没有凭据服务，无法导入 API Key')
+  if (typeof passphrase !== 'string' || passphrase === '') {
+    throw new SyncError('vault-passphrase-required', '请输入导出时设置的口令')
+  }
+  const refs = decryptVaultContent(content, passphrase)
+  const entries = []
+  for (const name of Object.keys(refs)) {
+    let exists = false
+    try {
+      if (typeof credentials.describe === 'function') {
+        exists = (await credentials.describe(name))?.configured === true
+      } else if (typeof credentials.resolve === 'function') {
+        const hit = await credentials.resolve(name)
+        exists = typeof hit?.value === 'string' && hit.value !== ''
+      }
+    } catch {
+      exists = false
+    }
+    entries.push({ name, exists })
+  }
+  const conflicts = entries.filter((entry) => entry.exists).map((entry) => entry.name)
+  if (apply !== true) return { ok: true, refs: entries, conflicts, needsOverwrite: conflicts.length > 0 }
+  if (conflicts.length > 0 && overwrite !== true) {
+    throw new SyncError('vault-conflict', `本机已有同名 API Key：${conflicts.join(', ')}；确认覆盖后再导入`, { conflicts })
+  }
+  if (typeof credentials.set !== 'function') {
+    throw new SyncError('no-credentials', '当前凭据服务不支持写入 API Key')
+  }
+  const imported = []
+  const overwritten = []
+  for (const entry of entries) {
+    await credentials.set(entry.name, refs[entry.name])
+    if (entry.exists) overwritten.push(entry.name)
+    else imported.push(entry.name)
+  }
+  return { ok: true, imported, overwritten, refs: entries.map((entry) => entry.name) }
+}
+
 // ── account + namespace ──────────────────────────────────────────────────────
 
 /** The signed-in DeepSeek account, when the profile has the account service. */
@@ -396,6 +570,7 @@ async function readStatus(ctx) {
     remoteMatchesLocal: remote === null ? false : remoteMatchesFiles(remote, localFiles),
     remoteMatchesLast: remote === null ? false : remoteMatchesLastSync(remote, state),
   })
+  const inventory = await buildInventory(ctx, context, localFiles, snapshot)
 
   return {
     configured: context.settings.serverUrl !== '' && context.syncKey !== '',
@@ -420,6 +595,7 @@ async function readStatus(ctx) {
     lastSync: state.revision === undefined ? null : state,
     state: syncState,
     backups: await listBackups(join(stateDir(), 'backups')),
+    inventory,
     requiresForce: syncState === 'never-synced' || syncState === 'diverged' || syncState === 'local-ahead',
   }
 }
@@ -427,6 +603,207 @@ async function readStatus(ctx) {
 function filesEntry(text) {
   if (text === null || text === undefined) return null
   return { sha256: hashText(text), size: Buffer.byteLength(text, 'utf8') }
+}
+
+// ── mobility inventory (read-only, counts only — never secret values) ───────
+
+const INVENTORY_MAX_FILES = 20000
+
+/** Bounded recursive file count/size for one data directory. */
+async function directoryStats(root, maxFiles = INVENTORY_MAX_FILES) {
+  const result = { exists: false, files: 0, bytes: 0, truncated: false }
+  try {
+    result.exists = (await stat(root)).isDirectory()
+  } catch {
+    return result
+  }
+  if (!result.exists) return result
+  const stack = [root]
+  while (stack.length > 0 && result.files < maxFiles) {
+    const dir = stack.pop()
+    let entries
+    try {
+      entries = await readdir(dir, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) continue
+      const full = join(dir, entry.name)
+      if (entry.isDirectory()) {
+        stack.push(full)
+      } else if (entry.isFile()) {
+        try {
+          result.bytes += (await stat(full)).size
+        } catch {
+          // A file removed mid-scan does not invalidate the inventory.
+        }
+        result.files += 1
+        if (result.files >= maxFiles) {
+          result.truncated = true
+          break
+        }
+      }
+    }
+  }
+  return result
+}
+
+async function readJsonFile(path) {
+  try {
+    return JSON.parse(await readFile(path, 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+/** Which profile dependencies can be reinstalled automatically elsewhere. */
+function pluginPortability(packageText) {
+  const dependencies = bundlesOf(packageText).dependencies
+  const auto = []
+  const manual = []
+  for (const [name, rawSpec] of Object.entries(dependencies)) {
+    const spec = typeof rawSpec === 'string' ? rawSpec.trim() : ''
+    const local = /^(link:|file:|workspace:)/.test(spec)
+    const valid = PACKAGE_NAME.test(name)
+    const registry = REGISTRY_SPEC.test(spec)
+    if (valid && !local && registry) {
+      auto.push({ name, spec })
+    } else {
+      const reason = !valid
+        ? 'invalid-name'
+        : local
+          ? 'local-path'
+          : /^(git|github:|https?:|ssh:)/i.test(spec)
+            ? 'git-or-url'
+            : 'non-registry'
+      manual.push({ name, reason })
+    }
+  }
+  return { auto, manual }
+}
+
+/**
+ * What each export tier really carries on this machine, plus a read-only
+ * marker of valuable data that stays local. Contains names, counts and sizes
+ * only — never credential values, file contents or absolute paths.
+ */
+async function buildInventory(ctx, context, localFiles, snapshot) {
+  const packageText = localFiles['package.json'] ?? ''
+  const patchText = localFiles['cordis.patch.yml'] ?? ''
+  const portability = pluginPortability(packageText)
+  const bundles = Array.isArray(snapshot.bundles) ? snapshot.bundles : []
+  const builtinBundles = bundles.filter((bundle) => typeof bundle?.name === 'string' && bundle.name.startsWith('@deepseek-ai/')).length
+  const apiRefs = apiKeyEnvNames(patchText)
+  const jsExpressions = (patchText.match(/!!js\b/g) ?? []).length
+  const bytesOf = (text) => (typeof text === 'string' ? Buffer.byteLength(text, 'utf8') : 0)
+  const tierFiles = (names) => {
+    const files = names
+      .filter((name) => typeof localFiles[name] === 'string')
+      .map((name) => ({ name, bytes: bytesOf(localFiles[name]) }))
+    return { files, bytes: files.reduce((sum, file) => sum + file.bytes, 0) }
+  }
+  const fullFiles = tierFiles(SYNCED_FILES)
+  const teamFiles = tierFiles(['package.json', 'pnpm-workspace.yaml'])
+  const publicBundles = bundles.filter((bundle) => typeof bundle?.name === 'string' && bundle.name !== '' && !bundle.name.startsWith('@deepseek-ai/'))
+  const publicRegistry = publicBundles.filter((bundle) => isRegistryVersion(bundle.version)).length
+
+  let credentialBytes = 0
+  try {
+    credentialBytes = (await stat(join(dshHome(), '.credentials.yaml'))).size
+  } catch {
+    credentialBytes = 0
+  }
+  let recordCount = null
+  try {
+    const credentials = ctx.get('credentials')
+    if (credentials && typeof credentials.listRecords === 'function') recordCount = (await credentials.listRecords()).length
+  } catch {
+    recordCount = null
+  }
+
+  const sessions = await directoryStats(join(dshHome(), 'sessions'))
+  const attachments = await directoryStats(join(dshHome(), 'attachments'))
+  const rewind = await directoryStats(join(dshHome(), 'rewind-snapshots'))
+  const storages = await directoryStats(join(dshHome(), 'storages'))
+  const mnemonDir = join(dirname(dshHome()), '.mnemon')
+  const memory = await directoryStats(mnemonDir)
+  let memoryDocs = 0
+  if (memory.exists) {
+    for (const sub of ['documents/active', 'documents/archived']) {
+      try {
+        memoryDocs += (await readdir(join(mnemonDir, ...sub.split('/')))).filter((name) => name.endsWith('.md')).length
+      } catch {
+        // Optional third-party store; absent subdirectories are normal.
+      }
+    }
+  }
+
+  const workspace = await readJsonFile(join(dshHome(), 'storages', 'workspace.json'))
+  const workspaceRows = workspace?.tables?.workspaces
+  const schedule = await readJsonFile(join(dshHome(), 'storages', 'schedule.json'))
+  const taskRows = schedule?.tables?.tasks
+  const workspaceGlobal = workspace?.global && typeof workspace.global === 'object' ? workspace.global : {}
+  let workspaceBytes = 0
+  try {
+    workspaceBytes = (await stat(join(dshHome(), 'storages', 'workspace.json'))).size
+  } catch {
+    workspaceBytes = 0
+  }
+  let scheduleBytes = 0
+  try {
+    scheduleBytes = (await stat(join(dshHome(), 'storages', 'schedule.json'))).size
+  } catch {
+    scheduleBytes = 0
+  }
+
+  return {
+    generatedAt: new Date().toISOString(),
+    profile: profileName(),
+    tiers: {
+      full: {
+        ...fullFiles,
+        bundles: bundles.length,
+        plugins: { autoInstallable: portability.auto.length, manual: portability.manual.length, builtin: builtinBundles },
+        apiKeyRefs: apiRefs.length,
+        jsExpressions,
+        hasPatch: typeof localFiles['cordis.patch.yml'] === 'string',
+      },
+      team: {
+        ...teamFiles,
+        bundles: bundles.length,
+        includesPatch: false,
+        strippedDevice: true,
+      },
+      public: {
+        plugins: publicBundles.length,
+        registry: publicRegistry,
+        nonRegistry: publicBundles.length - publicRegistry,
+        includesBuiltin: false,
+      },
+    },
+    portability: {
+      dependencies: Object.keys(bundlesOf(packageText).dependencies).length,
+      autoInstallable: portability.auto.length,
+      manual: portability.manual,
+      apiKeyEnv: apiRefs,
+    },
+    excluded: {
+      credentials: { bytes: credentialBytes, records: recordCount, referencedKeys: apiRefs.length },
+      sessions: { exists: sessions.exists, files: sessions.files, bytes: sessions.bytes, truncated: sessions.truncated },
+      attachments: { exists: attachments.exists, files: attachments.files, bytes: attachments.bytes, truncated: attachments.truncated },
+      workspace: {
+        bytes: workspaceBytes,
+        projects: workspaceRows && typeof workspaceRows === 'object' ? Object.keys(workspaceRows).length : 0,
+        archived: Array.isArray(workspaceGlobal.archivedSessionIds) ? workspaceGlobal.archivedSessionIds.length : 0,
+        pinned: Array.isArray(workspaceGlobal.pinnedSessionIds) ? workspaceGlobal.pinnedSessionIds.length : 0,
+      },
+      rewind: { exists: rewind.exists, files: rewind.files, bytes: rewind.bytes, truncated: rewind.truncated },
+      memory: { exists: memory.exists, files: memory.files, bytes: memory.bytes, docs: memoryDocs, truncated: memory.truncated },
+      schedules: { bytes: scheduleBytes, tasks: taskRows && typeof taskRows === 'object' ? Object.keys(taskRows).length : 0 },
+      storages: { bytes: storages.bytes, files: storages.files },
+    },
+  }
 }
 
 /** Strip anything that could break out of a prompt line or a list item. */
@@ -1228,6 +1605,15 @@ function routeTable(ctx) {
       const result = await restoreFromBackup(ctx, id)
       return { ...result, status: await readStatus(ctx) }
     },
+    'vault-export': async (body) =>
+      exportCredentialVault(ctx, { passphrase: typeof body.passphrase === 'string' ? body.passphrase : '' }),
+    'vault-import': async (body) =>
+      importCredentialVault(ctx, {
+        content: typeof body.content === 'string' ? body.content : '',
+        passphrase: typeof body.passphrase === 'string' ? body.passphrase : '',
+        apply: body.apply === true,
+        overwrite: body.overwrite === true,
+      }),
   }
 }
 

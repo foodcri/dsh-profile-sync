@@ -52,6 +52,7 @@ async function writeProfile(dir, { patch, extraBundle = false, linkBundle = fals
 
 function makeContext() {
   const credentials = new Map()
+  const credentialRefs = new Map()
   const installed = []
   const failInstall = new Set()
   const routes = {}
@@ -80,6 +81,20 @@ function makeContext() {
             const next = await mutate(credentials.get(key))
             if (next !== undefined) credentials.set(key, next)
             return next
+          },
+          async listRecords() {
+            return [...credentials.entries()].map(([key, value]) => ({ key, kind: value?.kind }))
+          },
+          async set(ref, value) {
+            if (typeof value !== 'string' || value === '') throw new Error('empty value')
+            credentialRefs.set(ref, value)
+          },
+          async resolve(ref) {
+            if (!credentialRefs.has(ref)) return undefined
+            return { value: credentialRefs.get(ref), source: 'file' }
+          },
+          async describe(ref) {
+            return { configured: credentialRefs.has(ref), writable: true }
           },
         }
       }
@@ -120,7 +135,7 @@ function makeContext() {
       return undefined
     },
   }
-  return { ctx, credentials, installed, failInstall, routes, tools }
+  return { ctx, credentials, credentialRefs, installed, failInstall, routes, tools }
 }
 
 function makeReq(method, url, body) {
@@ -1035,6 +1050,172 @@ try {
     iStatus.payload.data.state === 'in-sync',
     JSON.stringify({ state: iStatus.payload.data.state }),
   )
+
+  // ── mobility inventory + optional encrypted API-key vault ────────────────
+  const homeV = join(work, 'home-v')
+  const profileV = join(homeV, 'profiles', 'desktop')
+  await mkdir(profileV, { recursive: true })
+  const packageV = JSON.stringify({
+    name: 'dsh-profile-mobile',
+    private: true,
+    version: '1.0.0',
+    dependencies: {
+      'dsh-example': '1.0.0',
+      'my-link-plugin': 'link:D:/secret/local-plugin',
+      'my-git-plugin': 'github:someone/private-plugin#deadbeef',
+    },
+    dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', 'dsh-example', 'my-link-plugin', 'my-git-plugin'] } },
+  }, null, 2)
+  await writeFile(join(profileV, 'package.json'), packageV, 'utf8')
+  const patchV = [
+    'llm-pi-ai:',
+    '  config:',
+    '    providers:',
+    '      a:',
+    '        apiKeyEnv: TEST_KEY_ONE',
+    '      b:',
+    '        apiKeyEnv: TEST_KEY_TWO',
+    '# !!js note',
+    '',
+  ].join('\n')
+  await writeFile(join(profileV, 'cordis.patch.yml'), patchV, 'utf8')
+  await writeFile(join(profileV, 'pnpm-workspace.yaml'), 'packages:\n  - "."\n', 'utf8')
+  await mkdir(join(homeV, 'sessions', 'ws1', 's1'), { recursive: true })
+  await writeFile(join(homeV, 'sessions', 'ws1', 's1', 'session.v4.jsonl.zstd'), 'fake-session')
+  await mkdir(join(homeV, 'attachments', 'v1', 'objects', 'ab'), { recursive: true })
+  await writeFile(join(homeV, 'attachments', 'v1', 'objects', 'ab', 'cd'), 'fake-image')
+  await mkdir(join(homeV, 'rewind-snapshots', 'session-1', 'checkpoints'), { recursive: true })
+  await writeFile(join(homeV, 'rewind-snapshots', 'session-1', 'checkpoints', 'c1'), 'snap')
+  await mkdir(join(homeV, 'storages'), { recursive: true })
+  await writeFile(join(homeV, 'storages', 'workspace.json'), JSON.stringify({
+    unit: { name: 'workspace', version: 2 },
+    global: { archivedSessionIds: ['s1'], pinnedSessionIds: [] },
+    tables: { workspaces: { w1: { path: 'D:/work', sessionIds: ['s1'] } } },
+  }), 'utf8')
+  await writeFile(join(homeV, '.credentials.yaml'), 'refs:\n  TEST_KEY_ONE: not-printed\n')
+  const mnemonV = join(work, '.mnemon', 'documents', 'active')
+  await mkdir(mnemonV, { recursive: true })
+  await writeFile(join(mnemonV, 'note.md'), '# memory note\n')
+  machine.credentialRefs.set('TEST_KEY_ONE', 'super-secret-one')
+  machine.credentialRefs.set('UNREFERENCED_KEY', 'unused-secret')
+  process.env.DSH_HOME = homeV
+  process.env.DSH_PROFILE_DIR = profileV
+  const vStatus = await callRoute(routes, 'status')
+  const inventory = vStatus.payload.data.inventory
+  const invJson = JSON.stringify(inventory)
+  check(
+    '数据清单列出 full 档真实内容（文件/插件/凭据引用/!!js）',
+    inventory.tiers.full.files.length === 3 &&
+      inventory.tiers.full.bundles === 4 &&
+      inventory.tiers.full.plugins.autoInstallable === 1 &&
+      inventory.tiers.full.plugins.manual === 2 &&
+      inventory.tiers.full.plugins.builtin === 1 &&
+      inventory.tiers.full.apiKeyRefs === 2 &&
+      inventory.tiers.full.jsExpressions === 1 &&
+      inventory.tiers.team.files.length === 2 &&
+      inventory.tiers.public.plugins === 3 &&
+      inventory.tiers.public.registry === 1 &&
+      inventory.tiers.public.nonRegistry === 2,
+    JSON.stringify(inventory.tiers),
+  )
+  check(
+    '数据清单标注不可自动迁移的依赖原因',
+    inventory.portability.manual.some((entry) => entry.name === 'my-link-plugin' && entry.reason === 'local-path') &&
+      inventory.portability.manual.some((entry) => entry.name === 'my-git-plugin' && entry.reason === 'git-or-url'),
+    JSON.stringify(inventory.portability.manual),
+  )
+  check(
+    '数据清单统计留在本机的数据（会话/附件/工作区/回滚/记忆/凭据）',
+    inventory.excluded.credentials.referencedKeys === 2 &&
+      inventory.excluded.sessions.files === 1 &&
+      inventory.excluded.attachments.files === 1 &&
+      inventory.excluded.rewind.files === 1 &&
+      inventory.excluded.workspace.projects === 1 &&
+      inventory.excluded.workspace.archived === 1 &&
+      inventory.excluded.memory.docs === 1,
+    JSON.stringify(inventory.excluded),
+  )
+  check('数据清单不泄露密钥值或本地路径', !invJson.includes('super-secret-one') && !invJson.includes('D:/secret/local-plugin') && !invJson.includes('unused-secret'))
+
+  const weakVault = await callRoute(routes, 'vault-export', { passphrase: 'short' })
+  check('保险箱拒绝过短口令', weakVault.payload.ok === false && weakVault.payload.error.code === 'weak-passphrase')
+  const exportedVault = await callRoute(routes, 'vault-export', { passphrase: 'correct-horse-battery' })
+  const vaultData = exportedVault.payload.data ?? {}
+  check(
+    '保险箱只导出配置引用的已设置 API Key，且文件不含明文',
+    exportedVault.payload.ok === true &&
+      Array.isArray(vaultData.refs) &&
+      vaultData.refs.length === 1 &&
+      vaultData.refs[0] === 'TEST_KEY_ONE' &&
+      Array.isArray(vaultData.skipped) &&
+      vaultData.skipped.includes('TEST_KEY_TWO') &&
+      JSON.parse(vaultData.content).format === 'dsh-profile-sync-vault' &&
+      !vaultData.content.includes('super-secret-one') &&
+      !vaultData.content.includes('UNREFERENCED_KEY'),
+    JSON.stringify({ refs: vaultData.refs, skipped: vaultData.skipped }),
+  )
+  const wrongPass = await callRoute(routes, 'vault-import', { content: vaultData.content, passphrase: 'wrong-passphrase' })
+  check('保险箱错误口令被拒绝', wrongPass.payload.ok === false && wrongPass.payload.error.code === 'vault-invalid')
+  const tamperedVault = JSON.parse(vaultData.content)
+  tamperedVault.tag = tamperedVault.tag.slice(0, -1) + (tamperedVault.tag.endsWith('A') ? 'B' : 'A')
+  const tampered = await callRoute(routes, 'vault-import', { content: JSON.stringify(tamperedVault), passphrase: 'correct-horse-battery' })
+  check('保险箱密文被篡改被拒绝', tampered.payload.ok === false && tampered.payload.error.code === 'vault-invalid')
+
+  machine.credentialRefs.delete('TEST_KEY_ONE')
+  const vaultPreview = await callRoute(routes, 'vault-import', { content: vaultData.content, passphrase: 'correct-horse-battery' })
+  check(
+    '保险箱导入预览只返回名称与存在状态',
+    vaultPreview.payload.ok === true &&
+      vaultPreview.payload.data.refs.length === 1 &&
+      vaultPreview.payload.data.refs[0].name === 'TEST_KEY_ONE' &&
+      vaultPreview.payload.data.refs[0].exists === false &&
+      vaultPreview.payload.data.conflicts.length === 0 &&
+      !JSON.stringify(vaultPreview.payload).includes('super-secret-one'),
+    JSON.stringify(vaultPreview.payload).slice(0, 200),
+  )
+  const vaultApplied = await callRoute(routes, 'vault-import', {
+    content: vaultData.content,
+    passphrase: 'correct-horse-battery',
+    apply: true,
+  })
+  check(
+    '保险箱导入写入凭据库且响应不含密钥值',
+    vaultApplied.payload.ok === true &&
+      vaultApplied.payload.data.imported.includes('TEST_KEY_ONE') &&
+      vaultApplied.payload.data.overwritten.length === 0 &&
+      machine.credentialRefs.get('TEST_KEY_ONE') === 'super-secret-one' &&
+      !JSON.stringify(vaultApplied.payload).includes('super-secret-one'),
+    JSON.stringify(vaultApplied.payload).slice(0, 200),
+  )
+  const conflictPreview = await callRoute(routes, 'vault-import', { content: vaultData.content, passphrase: 'correct-horse-battery' })
+  check('保险箱预览标出本机已有同名项', conflictPreview.payload.data.conflicts.includes('TEST_KEY_ONE'))
+  const conflictApply = await callRoute(routes, 'vault-import', { content: vaultData.content, passphrase: 'correct-horse-battery', apply: true })
+  check(
+    '保险箱覆盖已有 Key 需显式 overwrite',
+    conflictApply.payload.ok === false && conflictApply.payload.error.code === 'vault-conflict' && machine.credentialRefs.get('TEST_KEY_ONE') === 'super-secret-one',
+  )
+
+  machine.credentialRefs.set('TEST_KEY_ONE', 'rotated-secret-two')
+  const rotatedVault = await callRoute(routes, 'vault-export', { passphrase: 'correct-horse-battery' })
+  machine.credentialRefs.set('TEST_KEY_ONE', 'stale-secret')
+  const overwrite = await callRoute(routes, 'vault-import', {
+    content: rotatedVault.payload.data.content,
+    passphrase: 'correct-horse-battery',
+    apply: true,
+    overwrite: true,
+  })
+  check(
+    '保险箱显式覆盖更新已有 API Key',
+    overwrite.payload.ok === true &&
+      overwrite.payload.data.overwritten.includes('TEST_KEY_ONE') &&
+      machine.credentialRefs.get('TEST_KEY_ONE') === 'rotated-secret-two',
+    JSON.stringify(overwrite.payload).slice(0, 160),
+  )
+  const emptyPass = await callRoute(routes, 'vault-import', { content: vaultData.content, passphrase: '' })
+  check('保险箱导入需要口令', emptyPass.payload.ok === false && emptyPass.payload.error.code === 'vault-passphrase-required')
+  await writeFile(join(profileV, 'cordis.patch.yml'), 'x: 1\n', 'utf8')
+  const noRefs = await callRoute(routes, 'vault-export', { passphrase: 'correct-horse-battery' })
+  check('没有 apiKeyEnv 引用时保险箱给出明确错误', noRefs.payload.ok === false && noRefs.payload.error.code === 'no-vault-keys')
 } finally {
   await server.close()
   await rm(work, { recursive: true, force: true })

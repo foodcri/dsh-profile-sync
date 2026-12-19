@@ -212,6 +212,47 @@ window.__ModuleLoader__.load({
         confirmRestoreButton: '确认恢复备份',
         restored: '已恢复备份 {id}；恢复前状态已备份到 {backup}。',
         copyFailed: '复制失败，请检查剪贴板权限后重试。',
+        inventorySection: '随身切换数据清单',
+        inventoryHint: '按这台电脑的当前 profile 实时统计；只用于说明，不改变同步范围。',
+        inventoryFull: '完整配置迁移（full）：{files} 个文件（{bytes}）· 插件 {bundles} 个（可自动装 {auto} / 需手动 {manual} / 内置 {builtin}）· API Key 引用 {keys} 项 · !!js {js} 处',
+        inventoryTeam: '团队分享（team）：{files} 个文件（{bytes}）· 不含 cordis.patch.yml、provider 与插件设置 · 已剥离设备名/ID',
+        inventoryPublic: '公开清单（public）：{plugins} 个插件（registry 版本 {registry} · 仅名称 {nonRegistry}）· 不含内置 bundle',
+        inventoryPortable: '换机可移植性：依赖 {deps} 个，registry 版本可自动安装 {auto} 个；不会自动安装 {manual} 个',
+        inventoryManual: '{name}（{reason}）',
+        inventoryCredRefs: '配置中 apiKeyEnv 引用的凭据名：{list}',
+        inventoryExcludedTitle: '不会随配置快照走的数据（本机现状）',
+        inventoryExcludedHint: '配置快照（包括 full）不包含以下数据；需要时按各自方式单独携带。',
+        inventoryExcludedCredentials: 'API Key / 登录凭据：配置引用 {refs} 项；凭据文件 {bytes}；授权记录 {records} 条 → 不在配置快照里；API Key 可用下方保险箱加密带到新电脑',
+        inventoryExcludedSessions: '会话历史：{files} 个文件（{bytes}）→ 不随配置同步；换机续聊需另外迁移会话目录',
+        inventoryExcludedAttachments: '会话附件/图片：{files} 个文件（{bytes}）→ 不随配置同步',
+        inventoryExcludedWorkspace: '工作区索引：{projects} 个项目 · 归档 {archived} · 置顶 {pinned}（{bytes}）→ 与本机绝对路径绑定，不同步',
+        inventoryExcludedRewind: '回滚检查点：{files} 个文件（{bytes}）→ 本机历史，不同步',
+        inventoryExcludedMemory: 'Mnemon 长期记忆与文档：{docs} 篇 · {files} 个文件（{bytes}）→ 不随本插件同步；用 Mnemon 自己的备份/Provider 迁移',
+        inventoryExcludedSchedules: '计划任务：{tasks} 个（{bytes}）→ 多机同时同步会重复触发，当前不同步',
+        inventoryExcludedStorages: '插件数据与本地存储：{files} 个文件（{bytes}）→ 设备本地数据，不同步',
+        inventoryNoExcluded: '未发现额外本地数据。',
+        portabilityReasonLocal: '本地 link/file 路径',
+        portabilityReasonGit: 'git / URL 版本',
+        portabilityReasonOther: '非标准 registry 版本',
+        portabilityReasonInvalid: '包名不合法',
+        vaultSection: '加密 API Key 保险箱（可选）',
+        vaultHint: '只打包 cordis.patch.yml 里 apiKeyEnv 引用的 API Key，在本机用口令加密成独立文件；文件不经过同步服务，口令也不会保存。只通过可信渠道携带，导入时会先预览并要求确认。',
+        vaultPassPlaceholder: '加密口令（至少 8 位，不保存）',
+        vaultExport: '导出加密凭据文件',
+        vaultImportPick: '选择加密凭据文件',
+        vaultFileSelected: '已选择：{name}',
+        vaultPreviewButton: '解密并预览要导入的 API Key',
+        vaultPassWeak: '口令至少 8 个字符。',
+        vaultPassRequired: '先输入口令，再解密预览。',
+        vaultFileRequired: '先选择加密凭据文件。',
+        vaultExported: '已导出 {count} 项 API Key 到加密文件 {name}。',
+        vaultExportedSkipped: '以下引用没有保存在本机凭据库（来自环境变量或未设置），未包含：{list}',
+        vaultPreviewText: '解密成功，共 {count} 项 API Key；值不会显示。确认后写入本机凭据库（同名项需要这次确认才会覆盖）：',
+        vaultExisting: '本机已存在 → 将覆盖',
+        vaultNew: '新导入',
+        vaultConflicts: '同名且将被覆盖：{list}',
+        vaultApplyButton: '确认导入 API Key',
+        vaultImported: '已导入 API Key：新增 {imported} 项，覆盖 {overwritten} 项。',
         pluginListNonRegistry: '非 registry 版本，不自动安装',
         keyOnce: '新密钥（只显示这一次）：',
         copy: '复制',
@@ -421,6 +462,47 @@ window.__ModuleLoader__.load({
         confirmRestoreButton: 'Restore backup',
         restored: 'Restored backup {id}; pre-restore state backed up to {backup}.',
         copyFailed: 'Copy failed; check clipboard permissions and retry.',
+        inventorySection: 'What travels (this profile)',
+        inventoryHint: 'Live counts from this machine; informational only, it does not change sync scope.',
+        inventoryFull: 'Full config migration (full): {files} files ({bytes}) · {bundles} plugins (auto {auto} / manual {manual} / builtin {builtin}) · {keys} API-key refs · {js} !!js expression(s)',
+        inventoryTeam: 'Team share (team): {files} files ({bytes}) · no cordis.patch.yml, provider or plugin settings · device name/ID stripped',
+        inventoryPublic: 'Public list (public): {plugins} plugins (registry versions {registry} · name-only {nonRegistry}) · built-in bundles excluded',
+        inventoryPortable: 'Portability: {deps} dependencies; {auto} registry versions auto-install; {manual} cannot install automatically',
+        inventoryManual: '{name} ({reason})',
+        inventoryCredRefs: 'apiKeyEnv credential names referenced by config: {list}',
+        inventoryExcludedTitle: 'Data that stays out of the config snapshot',
+        inventoryExcludedHint: 'The config snapshot (even full) does not carry these. Use a dedicated path for each.',
+        inventoryExcludedCredentials: 'API keys / credentials: {refs} referenced; credential file {bytes}; {records} records → not in config snapshots; carry API keys with the encrypted vault below',
+        inventoryExcludedSessions: 'Session history: {files} files ({bytes}) → not synced with config; carry the session directory separately to continue chats elsewhere',
+        inventoryExcludedAttachments: 'Session attachments / images: {files} files ({bytes}) → not synced',
+        inventoryExcludedWorkspace: 'Workspace index: {projects} projects · archived {archived} · pinned {pinned} ({bytes}) → tied to absolute paths; not synced',
+        inventoryExcludedRewind: 'Rewind checkpoints: {files} files ({bytes}) → local history; not synced',
+        inventoryExcludedMemory: 'Mnemon memory & documents: {docs} docs · {files} files ({bytes}) → not part of this plugin; migrate with Mnemon backup/Provider',
+        inventoryExcludedSchedules: 'Scheduled tasks: {tasks} ({bytes}) → syncing would fire on multiple machines; not synced',
+        inventoryExcludedStorages: 'Plugin data & local storage: {files} files ({bytes}) → machine-local; not synced',
+        inventoryNoExcluded: 'No additional local data found.',
+        portabilityReasonLocal: 'local link/file path',
+        portabilityReasonGit: 'git / URL spec',
+        portabilityReasonOther: 'non-standard registry spec',
+        portabilityReasonInvalid: 'invalid package name',
+        vaultSection: 'Encrypted API-key vault (optional)',
+        vaultHint: 'Packs only API keys referenced by apiKeyEnv in cordis.patch.yml into a passphrase-encrypted file on this machine. The file never goes through the sync service and the passphrase is not stored. Carry it over a trusted channel; importing previews and asks for confirmation.',
+        vaultPassPlaceholder: 'Vault passphrase (8+ chars, never stored)',
+        vaultExport: 'Export encrypted vault file',
+        vaultImportPick: 'Choose encrypted vault file',
+        vaultFileSelected: 'Selected: {name}',
+        vaultPreviewButton: 'Decrypt and preview keys',
+        vaultPassWeak: 'Passphrase must be at least 8 characters.',
+        vaultPassRequired: 'Enter the passphrase before decrypting.',
+        vaultFileRequired: 'Choose an encrypted vault file first.',
+        vaultExported: 'Exported {count} API key(s) to encrypted file {name}.',
+        vaultExportedSkipped: 'Not included (not stored in the local credential file; env-provided or unset): {list}',
+        vaultPreviewText: 'Decrypted {count} API key(s); values are never shown. Confirming writes them to the local credential store (existing names are overwritten only after this confirmation):',
+        vaultExisting: 'exists here → will overwrite',
+        vaultNew: 'new',
+        vaultConflicts: 'Existing keys to be overwritten: {list}',
+        vaultApplyButton: 'Import API keys',
+        vaultImported: 'Imported API keys: {imported} new, {overwritten} overwritten.',
         pluginListNonRegistry: 'non-registry version, not auto-installed',
         keyOnce: 'New key (shown once):',
         copy: 'Copy',
@@ -675,6 +757,13 @@ window.__ModuleLoader__.load({
       return `${Math.round(seconds / 86400)}d`
     }
 
+    function formatBytes(bytes) {
+      if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return '—'
+      if (bytes < 1024) return `${bytes} B`
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+    }
+
     async function copyText(text) {
       try {
         await navigator.clipboard.writeText(text)
@@ -843,6 +932,9 @@ window.__ModuleLoader__.load({
       const [pairingInput, setPairingInput] = React.useState('')
       const [lastChecked, setLastChecked] = React.useState(null)
       const [resultAnchor, setResultAnchor] = React.useState('top')
+      const [vaultPass, setVaultPass] = React.useState('')
+      const [vaultFile, setVaultFile] = React.useState(null)
+      const [vaultPreview, setVaultPreview] = React.useState(null)
       const [modeChoice, setModeChoice] = React.useState(() => {
         try {
           return window.localStorage.getItem(MODE_STORAGE_KEY) ?? ''
@@ -851,6 +943,7 @@ window.__ModuleLoader__.load({
         }
       })
       const fileInputRef = React.useRef(null)
+      const vaultInputRef = React.useRef(null)
 
       const refresh = React.useCallback(async () => {
         try {
@@ -930,9 +1023,11 @@ window.__ModuleLoader__.load({
               ? 'backups'
               : label === 'export' || label === 'import'
                 ? 'share'
-                : label === 'save' || label === 'test' || label === 'keygen' || label.startsWith('pairing')
-                  ? 'server'
-                  : 'actions'
+                : label.startsWith('vault')
+                  ? 'vault'
+                  : label === 'save' || label === 'test' || label === 'keygen' || label.startsWith('pairing')
+                    ? 'server'
+                    : 'actions'
         setResultAnchor(anchor)
         try {
           const result = await operation()
@@ -1222,6 +1317,69 @@ window.__ModuleLoader__.load({
           return fmt(t('restored'), { id, backup: data.backupPath })
         })
 
+      const exportVault = () =>
+        run('vault-export', async () => {
+          if (vaultPass.length < 8) throw new Error(t('vaultPassWeak'))
+          const data = await call('vault-export', { passphrase: vaultPass })
+          downloadFile(data.filename, data.content)
+          setVaultPass('')
+          const parts = [fmt(t('vaultExported'), { count: data.refs.length, name: data.filename })]
+          if (Array.isArray(data.skipped) && data.skipped.length > 0) {
+            parts.push(fmt(t('vaultExportedSkipped'), { list: data.skipped.join(', ') }))
+          }
+          return parts.join('\n')
+        }, { refresh: false })
+
+      const pickVaultFile = async (event) => {
+        const file = event.target.files?.[0]
+        event.target.value = ''
+        if (file === undefined) return
+        try {
+          const content = await file.text()
+          setVaultFile({ fileName: file.name, content })
+          setVaultPreview(null)
+          setError('')
+          setMessage('')
+          setNotice(null)
+          setResultAnchor('vault')
+        } catch (failure) {
+          setError(failure instanceof Error ? failure.message : String(failure))
+        }
+      }
+
+      const previewVaultImport = () =>
+        run('vault-import', async () => {
+          if (vaultFile === null) throw new Error(t('vaultFileRequired'))
+          if (vaultPass === '') throw new Error(t('vaultPassRequired'))
+          const data = await call('vault-import', { content: vaultFile.content, passphrase: vaultPass })
+          setVaultPreview(data)
+          return ''
+        }, { refresh: false })
+
+      const applyVaultImport = () =>
+        run('vault-import', async () => {
+          if (vaultPreview === null || vaultFile === null) return ''
+          const data = await call('vault-import', {
+            content: vaultFile.content,
+            passphrase: vaultPass,
+            apply: true,
+            overwrite: (vaultPreview.conflicts ?? []).length > 0,
+          })
+          setVaultPreview(null)
+          setVaultFile(null)
+          setVaultPass('')
+          return fmt(t('vaultImported'), {
+            imported: (data.imported ?? []).length,
+            overwritten: (data.overwritten ?? []).length,
+          })
+        }, { refresh: false })
+
+      const cancelVaultPreview = () => {
+        setVaultPreview(null)
+        setError('')
+        setMessage('')
+      }
+
       const stateLabel = t(stateLabels[state] ?? 'emptyState')
       const localFiles = status?.local?.files ?? {}
       const localCount = Object.values(localFiles).filter(Boolean).length
@@ -1328,6 +1486,234 @@ window.__ModuleLoader__.load({
                 ),
               ),
             )
+
+      const inventory = status?.inventory
+      const reasonText = (reason) =>
+        t(
+          reason === 'local-path'
+            ? 'portabilityReasonLocal'
+            : reason === 'git-or-url'
+              ? 'portabilityReasonGit'
+              : reason === 'invalid-name'
+                ? 'portabilityReasonInvalid'
+                : 'portabilityReasonOther',
+        )
+      let inventoryBlock = null
+      if (inventory !== undefined && inventory !== null) {
+        const tiers = inventory.tiers
+        const excluded = inventory.excluded
+        const excludedRows = [
+          h(
+            'li',
+            { key: 'credentials' },
+            fmt(t('inventoryExcludedCredentials'), {
+              refs: excluded.credentials.referencedKeys,
+              bytes: formatBytes(excluded.credentials.bytes),
+              records: excluded.credentials.records === null ? '—' : excluded.credentials.records,
+            }),
+          ),
+        ]
+        if (excluded.sessions.exists && excluded.sessions.files > 0) {
+          excludedRows.push(
+            h('li', { key: 'sessions' }, fmt(t('inventoryExcludedSessions'), {
+              files: excluded.sessions.files,
+              bytes: formatBytes(excluded.sessions.bytes),
+            })),
+          )
+        }
+        if (excluded.attachments.exists && excluded.attachments.files > 0) {
+          excludedRows.push(
+            h('li', { key: 'attachments' }, fmt(t('inventoryExcludedAttachments'), {
+              files: excluded.attachments.files,
+              bytes: formatBytes(excluded.attachments.bytes),
+            })),
+          )
+        }
+        if (excluded.workspace.projects > 0 || excluded.workspace.bytes > 0) {
+          excludedRows.push(
+            h('li', { key: 'workspace' }, fmt(t('inventoryExcludedWorkspace'), {
+              projects: excluded.workspace.projects,
+              archived: excluded.workspace.archived,
+              pinned: excluded.workspace.pinned,
+              bytes: formatBytes(excluded.workspace.bytes),
+            })),
+          )
+        }
+        if (excluded.rewind.exists && excluded.rewind.files > 0) {
+          excludedRows.push(
+            h('li', { key: 'rewind' }, fmt(t('inventoryExcludedRewind'), {
+              files: excluded.rewind.files,
+              bytes: formatBytes(excluded.rewind.bytes),
+            })),
+          )
+        }
+        if (excluded.memory.exists && excluded.memory.files > 0) {
+          excludedRows.push(
+            h('li', { key: 'memory' }, fmt(t('inventoryExcludedMemory'), {
+              docs: excluded.memory.docs,
+              files: excluded.memory.files,
+              bytes: formatBytes(excluded.memory.bytes),
+            })),
+          )
+        }
+        if (excluded.schedules.tasks > 0) {
+          excludedRows.push(
+            h('li', { key: 'schedules' }, fmt(t('inventoryExcludedSchedules'), {
+              tasks: excluded.schedules.tasks,
+              bytes: formatBytes(excluded.schedules.bytes),
+            })),
+          )
+        }
+        if (excluded.storages.files > 0) {
+          excludedRows.push(
+            h('li', { key: 'storages' }, fmt(t('inventoryExcludedStorages'), {
+              files: excluded.storages.files,
+              bytes: formatBytes(excluded.storages.bytes),
+            })),
+          )
+        }
+        inventoryBlock = h(
+          'div',
+          { style: styles.section },
+          h('div', { style: styles.sectionTitle }, t('inventorySection')),
+          h('div', { style: styles.hint }, t('inventoryHint')),
+          h(
+            'ul',
+            { style: styles.list },
+            h('li', null, fmt(t('inventoryFull'), {
+              files: tiers.full.files.length,
+              bytes: formatBytes(tiers.full.bytes),
+              bundles: tiers.full.bundles,
+              auto: tiers.full.plugins.autoInstallable,
+              manual: tiers.full.plugins.manual,
+              builtin: tiers.full.plugins.builtin,
+              keys: tiers.full.apiKeyRefs,
+              js: tiers.full.jsExpressions,
+            })),
+            h('li', null, fmt(t('inventoryTeam'), {
+              files: tiers.team.files.length,
+              bytes: formatBytes(tiers.team.bytes),
+            })),
+            h('li', null, fmt(t('inventoryPublic'), {
+              plugins: tiers.public.plugins,
+              registry: tiers.public.registry,
+              nonRegistry: tiers.public.nonRegistry,
+            })),
+            h('li', null, fmt(t('inventoryPortable'), {
+              deps: inventory.portability.dependencies,
+              auto: inventory.portability.autoInstallable,
+              manual: inventory.portability.manual.length,
+            })),
+          ),
+          inventory.portability.manual.length === 0
+            ? null
+            : h(
+                'ul',
+                { style: styles.list },
+                inventory.portability.manual.map((entry) =>
+                  h('li', { key: entry.name }, fmt(t('inventoryManual'), { name: entry.name, reason: reasonText(entry.reason) })),
+                ),
+              ),
+          inventory.portability.apiKeyEnv.length === 0
+            ? null
+            : h('div', { style: styles.hint }, fmt(t('inventoryCredRefs'), { list: inventory.portability.apiKeyEnv.join(', ') })),
+          h('div', { style: styles.label }, t('inventoryExcludedTitle')),
+          h('div', { style: styles.hint }, t('inventoryExcludedHint')),
+          excludedRows.length === 0
+            ? h('div', { style: styles.hint }, t('inventoryNoExcluded'))
+            : h('ul', { style: styles.list }, excludedRows),
+        )
+      }
+
+      const vaultBlock = h(
+        'div',
+        { style: styles.section },
+        h('div', { style: styles.sectionTitle }, t('vaultSection')),
+        h('div', { style: styles.hint }, t('vaultHint')),
+        h(
+          'div',
+          { style: styles.row },
+          h('input', {
+            style: { ...styles.input, flex: '1 1 auto' },
+            type: 'password',
+            value: vaultPass,
+            placeholder: t('vaultPassPlaceholder'),
+            autoComplete: 'off',
+            onChange: (event) => setVaultPass(event.target.value),
+          }),
+          h(
+            'button',
+            { type: 'button', style: styles.button, onClick: exportVault, disabled: busy !== '' || loading },
+            t('vaultExport'),
+          ),
+        ),
+        h(
+          'div',
+          { style: styles.row },
+          h('input', {
+            ref: vaultInputRef,
+            type: 'file',
+            accept: '.json,application/json',
+            style: { display: 'none' },
+            onChange: (event) => void pickVaultFile(event),
+          }),
+          h(
+            'button',
+            {
+              type: 'button',
+              style: styles.button,
+              onClick: () => vaultInputRef.current?.click(),
+              disabled: busy !== '' || loading,
+            },
+            t('vaultImportPick'),
+          ),
+          vaultFile === null
+            ? null
+            : h('span', { style: styles.hint }, fmt(t('vaultFileSelected'), { name: vaultFile.fileName })),
+          h(
+            'button',
+            {
+              type: 'button',
+              style: styles.button,
+              onClick: previewVaultImport,
+              disabled: busy !== '' || loading || vaultFile === null,
+            },
+            t('vaultPreviewButton'),
+          ),
+        ),
+        vaultPreview === null
+          ? null
+          : h(
+              'div',
+              { style: styles.warn },
+              h('div', null, fmt(t('vaultPreviewText'), { count: vaultPreview.refs.length })),
+              (vaultPreview.conflicts ?? []).length === 0
+                ? null
+                : h('div', null, fmt(t('vaultConflicts'), { list: vaultPreview.conflicts.join(', ') })),
+              h(
+                'ul',
+                { style: styles.list },
+                vaultPreview.refs.map((entry) =>
+                  h('li', { key: entry.name }, `${entry.name} · ${entry.exists ? t('vaultExisting') : t('vaultNew')}`),
+                ),
+              ),
+              h(
+                'div',
+                { style: { ...styles.row, marginTop: '8px' } },
+                h(
+                  'button',
+                  { type: 'button', style: styles.danger, onClick: applyVaultImport, disabled: busy !== '' },
+                  t('vaultApplyButton'),
+                ),
+                h(
+                  'button',
+                  { type: 'button', style: styles.button, onClick: cancelVaultPreview, disabled: busy !== '' },
+                  t('cancel'),
+                ),
+              ),
+            ),
+        resultAnchor === 'vault' ? resultBlock : null,
+      )
 
       return h(
         'div',
@@ -1641,6 +2027,9 @@ window.__ModuleLoader__.load({
           notice?.kind === 'restore' ? noticeBlock : null,
           resultAnchor === 'backups' ? resultBlock : null,
         ),
+
+        inventoryBlock,
+        vaultBlock,
 
         mode === 'file'
           ? null

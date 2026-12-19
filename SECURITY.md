@@ -79,6 +79,29 @@ cross-isolate compare-and-set, so two isolates writing the same namespace at
 the exact same time can both succeed (last write wins). For strict
 serialization, use the Node server or ensure only one writer is active.
 
+## Optional encrypted API-key vault (0.8.0)
+
+The vault is a **manual file hand-off** and is never sent through the sync
+service or exposed to the agent tool. Export reads only `apiKeyEnv` names from
+`cordis.patch.yml` and resolves each one through the credentials service;
+only values whose source is the local credential file (`source: 'file'`) are
+included. Environment-only values and the `records` section of
+`~/.dsh/.credentials.yaml` (login/authorization grants) are excluded.
+
+- Key derivation: scrypt (`N=16384, r=8, p=1`, 16-byte random salt, 32-byte key).
+- Cipher: AES-256-GCM with a 12-byte random IV, 16-byte auth tag and fixed AAD
+  `dsh-profile-sync-vault:v1`. Wrong passphrase or modified ciphertext/tag is
+  rejected.
+- The passphrase (at least 8 characters) is never stored, logged or returned;
+  the derived key exists only in memory during the request.
+- Export/import responses never include key values; import preview returns only
+  names and whether a key already exists. Writing a key that already exists
+  requires explicit `overwrite`.
+- Anyone holding the vault file and passphrase can recover the keys. Carry the
+  file only over a trusted channel and choose a strong, unique passphrase; the
+  vault does not protect against a compromised local machine or credential
+  store.
+
 ## Reporting
 
 Open a private security advisory on the repository. Please do not open a public

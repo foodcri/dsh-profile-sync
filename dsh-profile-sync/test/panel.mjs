@@ -25,6 +25,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const realFetch = globalThis.fetch
 function makeMachine(home, profileDir) {
   const credentials = new Map()
+  const credentialRefs = new Map()
   const routes = {}
   const installed = []
   const ctx = {
@@ -39,6 +40,20 @@ function makeMachine(home, profileDir) {
             const next = await mutate(credentials.get(key))
             if (next !== undefined) credentials.set(key, next)
             return next
+          },
+          async listRecords() {
+            return [...credentials.entries()].map(([key, value]) => ({ key, kind: value?.kind }))
+          },
+          async set(ref, value) {
+            if (typeof value !== 'string' || value === '') throw new Error('empty value')
+            credentialRefs.set(ref, value)
+          },
+          async resolve(ref) {
+            if (!credentialRefs.has(ref)) return undefined
+            return { value: credentialRefs.get(ref), source: 'file' }
+          },
+          async describe(ref) {
+            return { configured: credentialRefs.has(ref), writable: true }
           },
         }
       }
@@ -57,7 +72,7 @@ function makeMachine(home, profileDir) {
       return undefined
     },
   }
-  return { home, profileDir, ctx, routes, credentials, installed }
+  return { home, profileDir, ctx, routes, credentials, credentialRefs, installed }
 }
 function makeReq(method, url, body) {
   return {
@@ -408,6 +423,25 @@ try {
   check('重新生成先要求确认', hasText('重新生成会替换现有密钥并切换到新的命名空间'))
   await click(findButton('取消'))
   check('取消重新生成后保留原密钥', newKeyInput()?.props.value === oldKey)
+
+  // Mobility inventory + encrypted vault export UI
+  check('面板显示随身切换数据清单', hasText('随身切换数据清单') && hasText('完整配置迁移（full）'))
+  check('面板列出留在本机的数据与可移植性', hasText('不会随配置快照走的数据') && hasText('换机可移植性'))
+  Z.credentialRefs.set('UI_TEST_KEY', 'ui-secret-value')
+  await writeFile(
+    join(Z.profileDir, 'cordis.patch.yml'),
+    'llm-pi-ai:\n  config:\n    providers:\n      a:\n        apiKeyEnv: UI_TEST_KEY\n',
+    'utf8',
+  )
+  const vaultPassInput = () => findInput((n) => n.type === 'input' && n.props.type === 'password' && n.props.placeholder === '加密口令（至少 8 位，不保存）')
+  await setInput(vaultPassInput(), 'short')
+  await click(findButton('导出加密凭据文件'))
+  check('保险箱过短口令在面板给出错误', hasText('口令至少 8 个字符。'))
+  await setInput(vaultPassInput(), 'ui-passphrase-123')
+  await click(findButton('导出加密凭据文件'))
+  check('面板导出加密凭据并清空口令输入',
+    hasText('已导出 1 项 API Key 到加密文件 dsh-profile-sync-keys-') && vaultPassInput()?.props.value === '')
+  check('保险箱导出结果中不出现明文密钥', !allTexts().some((text) => text.includes('ui-secret-value')))
 } finally {
   await server.close()
   await rm(work, { recursive: true, force: true })
