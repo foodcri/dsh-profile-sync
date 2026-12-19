@@ -2599,6 +2599,78 @@ try {
     )
   }
 
+  // ═══ H. 0.10 dashboard, three-mode entry and in-sidebar connection setup ════
+  console.log('\n[H] 控制台概览、三选一入口与侧边栏内连接设置')
+  {
+    const clientH = createClient()
+    const H = await mk('H', 'H: 1\n')
+    await call(H, 'settings', { serverUrl, syncKey, mode: 'lan' })
+    mountSlot(clientH, 'main', H, {})
+    await settle()
+    const dash = nodes().find((n) => n.props?.className === 'ps-dashboard')
+    check(
+      'H1 主页面常驻控制台概览：标题、3 个方式卡、5 个统计卡、5 个功能入口',
+      dash !== undefined && textOf(dash).includes('配置同步控制台') &&
+        nodes().filter((n) => n.props?.className === 'ps-stat').length === 5 &&
+        nodes().filter((n) => typeof n.props?.className === 'string' && n.props.className.split(' ').includes('ps-mode-option')).length === 3 &&
+        nodes().filter((n) => typeof n.props?.id === 'string' && n.props.id.startsWith('ps-feature-')).length === 5,
+      `dash=${dash !== undefined} stats=${nodes().filter((n) => n.props?.className === 'ps-stat').length} modes=${nodes().filter((n) => typeof n.props?.className === 'string' && n.props.className.split(' ').includes('ps-mode-option')).length} features=${nodes().filter((n) => typeof n.props?.id === 'string' && n.props.id.startsWith('ps-feature-')).length} title=${dash === undefined ? '' : textOf(dash).includes('配置同步控制台')}`,
+    )
+    check(
+      'H2 三选一入口无需去插件页：方式卡都可见，当前方式有标识',
+      ['file', 'lan', 'managed'].every((id) => byId(`ps-overview-mode-${id}`) !== undefined) &&
+        byId('ps-overview-mode-lan')?.props['aria-current'] === 'true' &&
+        textOf(dash).includes('当前使用'),
+      JSON.stringify({ current: byId('ps-overview-mode-lan')?.props['aria-current'] }),
+    )
+    check(
+      'H3 概览统计包含插件/API Key/备份/配置快照/快照外数据',
+      ['插件', 'API Key 引用', '本地备份', '配置快照', '快照外数据'].every((label) => textOf(dash).includes(label)),
+    )
+    await click(findButton('使用方式与连接'))
+    check(
+      'H4 侧边栏内直接打开使用方式与连接设置（无需去插件页）：表单可见',
+      nodes().some((n) => n.props?.className === 'ps-setup-panel') &&
+        byId('ps-server-url') !== undefined && findButton('保存设置') !== undefined && findButton('关闭') !== undefined,
+      `panel=${nodes().some((n) => n.props?.className === 'ps-setup-panel')} url=${byId('ps-server-url') !== undefined}`,
+    )
+    check(
+      'H5 内嵌设置含三选一与连接字段，当前服务器方式选中',
+      nodes().filter((n) => n.type === 'button' && n.props['aria-pressed'] === true).some((b) => textOf(b).trim().startsWith('② 自建服务')) &&
+        byId('ps-server-url')?.props.value === serverUrl,
+      `pressed=${nodes().filter((n) => n.type === 'button' && n.props['aria-pressed'] === true).map((b) => textOf(b).trim().slice(0, 12)).join('|')}`,
+    )
+    await click(findButton('关闭'))
+    check(
+      'H6 关闭内嵌设置后回到使用页，面板消失且刷新仍可用',
+      !nodes().some((n) => n.props?.className === 'ps-setup-panel') && findButton('刷新') !== undefined,
+    )
+    await click(byId('ps-feature-share'))
+    check('H7 概览功能卡可直接进入导出与导入 tab', activeTabId() === 'share')
+    await click(byId('ps-feature-vault'))
+    check('H8 概览功能卡可直接进入保险箱 tab', activeTabId() === 'vault')
+    await clickTab('sync')
+    const HF = await mk('HF', 'HF: 1\n')
+    const clientHF = createClient()
+    mountSlot(clientHF, 'main', HF, {})
+    await settle()
+    const beforeMode = (await call(HF, 'status')).data.mode
+    await click(byId('ps-overview-mode-lan'))
+    const afterMode = (await call(HF, 'status')).data.mode
+    check(
+      'H9 从概览点击自建服务即切换 mode 并打开内嵌连接设置（不再需要插件页）',
+      beforeMode === 'file' && afterMode === 'lan' &&
+        nodes().some((n) => n.props?.className === 'ps-setup-panel') && byId('ps-server-url') !== undefined,
+      `before=${beforeMode} after=${afterMode} panel=${nodes().some((n) => n.props?.className === 'ps-setup-panel')} url=${byId('ps-server-url') !== undefined}`,
+    )
+    await click(findButton('关闭'))
+    check(
+      'H10 关闭设置后服务器方式落回同步 tab，主页面重新读取到 lan',
+      activeTabId() === 'sync' && byId('ps-overview-mode-lan')?.props['aria-current'] === 'true' && byId('ps-overview-mode-lan')?.props.disabled === false,
+      `tab=${activeTabId()} current=${byId('ps-overview-mode-lan')?.props['aria-current']}`,
+    )
+  }
+
   // ═══ R. S6 回归：U1 设置页 mode 真源 / U3 首次加载失败态 ═════════════════
   console.log('\n[R] S6 回归：U1 设置页 mode 状态真源、U3 首次加载失败态')
   {

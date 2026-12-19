@@ -284,6 +284,41 @@ window.__ModuleLoader__.load({
         tabBackups: '备份与回滚',
         tabInventory: '数据清单',
         tabVault: '保险箱',
+        dashEyebrow: '随身工作台',
+        dashTitle: '配置同步控制台',
+        dashFileDesc: '文件方式：不需要服务器或账号；在「导出与导入」里选档位导出，另一台电脑导入即可。',
+        dashNotConfigured: '还没有配置连接。请在页面上方的三选一卡片里选一种方式，填好服务地址和密钥并保存；也可以直接用零配置的文件方式。',
+        dashServerDesc: '当前服务：{host}。可在页面上方的三选一卡片里切换方式，或修改服务地址、密钥与配对。',
+        dashNoHost: '已选择服务方式，但还没有填写服务地址。',
+        dashSetup: '使用方式与连接',
+        dashSetupTitle: '使用方式与连接设置',
+        dashSetupHint: '三选一：文件方式零配置；自建服务用自己的常开电脑；托管服务用云或域名。选好后按提示填写并保存；测试连接可确认是否可用。',
+        dashClose: '关闭',
+        dashCurrent: '当前使用',
+        dashModeDescFile: '零配置 · 导出/导入文件，不联网',
+        dashModeDescLan: '自己的常开电脑 / NAS，适合家里与公司内网',
+        dashModeDescManaged: 'Cloudflare Workers 或 VPS + 域名，出门也能连',
+        dashModeSwitched: '已切换到{mode}。',
+        dashStatPlugins: '插件',
+        dashStatPluginsSub: '{auto} 个可自动装 · {manual} 个需手动',
+        dashStatKeys: 'API Key 引用',
+        dashStatKeysSub: '仅名字；值可用保险箱带',
+        dashStatBackups: '本地备份',
+        dashStatBackupsSub: '最近 20 份可一键恢复',
+        dashStatConfig: '配置快照',
+        dashStatConfigSub: '3 个文件，不含密钥',
+        dashStatLocal: '快照外数据',
+        dashStatLocalSub: '会话 / 附件 / 记忆留在本机',
+        dashFeatureSyncTitle: '同步与差异',
+        dashFeatureSyncDesc: '看状态、推送、预览与应用；冲突和缺失插件都在这里。',
+        dashFeatureShareTitle: '导出与导入',
+        dashFeatureShareDesc: '三档分享、复制配置或导入朋友的文件。',
+        dashFeatureBackupsTitle: '备份与回滚',
+        dashFeatureBackupsDesc: '回到任意一份应用前状态。',
+        dashFeatureInventoryTitle: '数据清单',
+        dashFeatureInventoryDesc: '看清各档真正带走什么、本机留下什么。',
+        dashFeatureVaultTitle: '加密保险箱',
+        dashFeatureVaultDesc: '把配置引用的 API Key 加密带去新电脑。',
         statusDetails: '同步详情',
         modeBadgeLan: '自建服务',
         modeBadgeManaged: '托管服务',
@@ -576,6 +611,41 @@ window.__ModuleLoader__.load({
         tabBackups: 'Backups & rollback',
         tabInventory: 'Data inventory',
         tabVault: 'Vault',
+        dashEyebrow: 'Portable workspace',
+        dashTitle: 'Profile sync control center',
+        dashFileDesc: 'File mode: no server or account needed. Choose a tier in Export & import, export, then import on the other computer.',
+        dashNotConfigured: 'No connection configured yet. Pick one of the three mode cards above, enter the service URL and key, and save — or use zero-setup File mode.',
+        dashServerDesc: 'Current service: {host}. Pick a mode above to switch, or change the service URL, key and pairing.',
+        dashNoHost: 'A service mode is selected, but no service URL is set yet.',
+        dashSetup: 'Mode & connection',
+        dashSetupTitle: 'Mode and connection',
+        dashSetupHint: 'Choose one: File (zero setup), Self-hosted (your always-on computer), or Managed (cloud or domain). Fill in the fields and save; Test connection checks it.',
+        dashClose: 'Close',
+        dashCurrent: 'In use',
+        dashModeDescFile: 'Zero setup · export/import files, no network',
+        dashModeDescLan: 'Your own always-on PC / NAS for home and office LANs',
+        dashModeDescManaged: 'Cloudflare Workers or a VPS + domain, reachable on trips',
+        dashModeSwitched: 'Switched to {mode}.',
+        dashStatPlugins: 'Plugins',
+        dashStatPluginsSub: '{auto} auto-install · {manual} manual',
+        dashStatKeys: 'API key refs',
+        dashStatKeysSub: 'Names only; carry values with the vault',
+        dashStatBackups: 'Local backups',
+        dashStatBackupsSub: 'Last 20, one-click restore',
+        dashStatConfig: 'Config snapshot',
+        dashStatConfigSub: '3 files, no secrets',
+        dashStatLocal: 'Outside the snapshot',
+        dashStatLocalSub: 'Sessions / attachments / memory stay local',
+        dashFeatureSyncTitle: 'Sync & diff',
+        dashFeatureSyncDesc: 'Status, push, preview and apply; conflicts and missing plugins live here.',
+        dashFeatureShareTitle: 'Export & import',
+        dashFeatureShareDesc: 'Three tiers, copy config, or import a friend’s file.',
+        dashFeatureBackupsTitle: 'Backups & rollback',
+        dashFeatureBackupsDesc: 'Return to any pre-apply state.',
+        dashFeatureInventoryTitle: 'Data inventory',
+        dashFeatureInventoryDesc: 'See what each tier really carries and what stays local.',
+        dashFeatureVaultTitle: 'Encrypted vault',
+        dashFeatureVaultDesc: 'Carry API keys referenced by config to a new computer.',
         statusDetails: 'Sync details',
         modeBadgeLan: 'Self-hosted',
         modeBadgeManaged: 'Managed',
@@ -643,6 +713,42 @@ window.__ModuleLoader__.load({
       '@media (prefers-reduced-motion:reduce){.ps-btn{transition:none}}',
       '@container (max-width:559px){.ps-inner{--ps-control-h:40px;--ps-tab-h:40px;--ps-card-pad:12px}.ps-inner .ps-action{flex:1 1 100%}}',
       '@container (max-width:559px){.ps-settings{--ps-control-h:40px;--ps-card-pad:12px}.ps-settings .ps-action{flex:1 1 100%}}',
+      '.ps-dashboard{position:relative;display:flex;flex-direction:column;gap:14px;padding:20px;border:1px solid var(--dsw-alias-border-l1);border-radius:16px;background:linear-gradient(135deg,var(--dsw-alias-bg-layer-1) 0%,var(--dsw-alias-bg-layer-2) 58%,var(--dsw-alias-bg-layer-1) 100%);box-shadow:0 1px 2px rgba(0,0,0,.04);overflow:hidden;min-width:0}',
+      '.ps-dashboard::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,var(--dsw-alias-brand-primary),transparent 68%);opacity:.85}',
+      '.ps-dash-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;min-width:0}',
+      '.ps-eyebrow{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--dsw-alias-brand-primary);line-height:1.5}',
+      '.ps-dash-title{margin:2px 0 0;font-size:21px;font-weight:650;line-height:1.35;letter-spacing:-.01em}',
+      '.ps-dash-desc{margin:5px 0 0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary);max-width:68ch;overflow-wrap:anywhere}',
+      '.ps-dash-cta{flex:0 0 auto}',
+      '.ps-mode-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;min-width:0}',
+      '.ps-mode-option{appearance:none;box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:4px;min-width:0;min-height:86px;padding:12px 14px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;text-align:left;cursor:pointer;transition:border-color 120ms ease,transform 120ms ease,box-shadow 120ms ease}',
+      '.ps-mode-option:hover:not(:disabled){border-color:var(--dsw-alias-brand-primary);transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,.07)}',
+      '.ps-mode-option.is-current{border-color:var(--dsw-alias-brand-primary);box-shadow:inset 0 0 0 1px var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-1)}',
+      '.ps-mode-option:disabled{opacity:.55;cursor:default}',
+      '.ps-mode-head{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0}',
+      '.ps-mode-title{font-size:13px;font-weight:650;line-height:1.5;overflow-wrap:anywhere}',
+      '.ps-mode-desc{font-size:11px;line-height:1.5;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}',
+      '.ps-current-chip{flex:0 0 auto;font-size:10px;line-height:1.5;padding:1px 7px;border-radius:999px;color:var(--dsw-alias-brand-primary);border:1px solid currentColor}',
+      '.ps-stat-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;min-width:0}',
+      '.ps-stat{display:flex;flex-direction:column;gap:3px;min-width:0;padding:12px 13px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}',
+      '.ps-stat-value{font-size:21px;font-weight:650;line-height:1.25;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}',
+      '.ps-stat-label{font-size:11px;color:var(--dsw-alias-label-secondary);line-height:1.4}',
+      '.ps-stat-sub{font-size:10px;line-height:1.45;color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere}',
+      '.ps-feature-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,188px),1fr));gap:10px;min-width:0}',
+      '.ps-feature{appearance:none;box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:4px;min-width:0;padding:12px 14px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;text-align:left;cursor:pointer;transition:border-color 120ms ease,transform 120ms ease,box-shadow 120ms ease}',
+      '.ps-feature:hover:not(:disabled){border-color:var(--dsw-alias-brand-primary);transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,.07)}',
+      '.ps-feature:disabled{opacity:.55;cursor:default}',
+      '.ps-feature-head{display:flex;align-items:center;gap:8px;width:100%;min-width:0}',
+      '.ps-feature-title{font-size:12px;font-weight:650;line-height:1.5}',
+      '.ps-feature-desc{font-size:11px;line-height:1.5;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}',
+      '.ps-setup-panel{box-sizing:border-box;width:100%;display:flex;flex-direction:column;gap:14px;padding:18px;border:1px solid var(--dsw-alias-brand-primary);border-radius:16px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 6px 24px rgba(0,0,0,.08)}',
+      '.ps-setup-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-width:0}',
+      '.ps-setup-head h2{margin:0;font-size:18px;font-weight:650;line-height:1.4}',
+      '.ps-setup-head p{margin:4px 0 0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary);max-width:72ch;overflow-wrap:anywhere}',
+      '.ps-tab{display:inline-flex;align-items:center;gap:6px}',
+      '@container (max-width:800px){.ps-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ps-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}',
+      '@container (max-width:600px){.ps-mode-grid{grid-template-columns:1fr}.ps-feature-grid{grid-template-columns:1fr}.ps-dashboard{padding:14px;border-radius:14px}.ps-dash-head{align-items:stretch}.ps-dash-cta{width:100%}.ps-setup-panel{padding:14px;border-radius:14px}}',
+      '@media (prefers-reduced-motion:reduce){.ps-mode-option,.ps-feature{transition:none}}',
     ].join('\n')
 
     const buttonBase = {
@@ -1234,6 +1340,40 @@ window.__ModuleLoader__.load({
       )
     }
 
+    const DASH_ICON_PATHS = {
+      sync: ['M20 11a8 8 0 0 0-14-5l-2 2', 'M4 4v4h4', 'M4 13a8 8 0 0 0 14 5l2-2', 'M20 20v-4h-4'],
+      share: ['M12 3v12', 'M8 7l4-4 4 4', 'M5 13v6h14v-6'],
+      backups: ['M4 12a8 8 0 1 0 2.3-5.7L4 8', 'M4 4v4h4', 'M12 8v4l3 2'],
+      inventory: ['M8 6h12', 'M8 12h12', 'M8 18h12', 'M4 6h.01', 'M4 12h.01', 'M4 18h.01'],
+      vault: ['M6 11V8a6 6 0 0 1 12 0v3', 'M5 11h14v9H5z', 'M12 15v2'],
+      setup: ['M4 7h8', 'M16 7h4', 'M4 17h4', 'M12 17h8', 'M14 5v4', 'M8 15v4'],
+      file: ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5'],
+      lan: ['M4 5h16v10H4z', 'M8 19h8', 'M12 15v4', 'M8 9h8'],
+      managed: ['M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19 10a4 4 0 0 1 0 8z'],
+    }
+
+    function DashIcon({ kind, size = 15 }) {
+      const paths = DASH_ICON_PATHS[kind] ?? DASH_ICON_PATHS.sync
+      const edge = typeof size === 'number' && Number.isFinite(size) && size > 0 ? size : 15
+      return h(
+        'svg',
+        {
+          width: edge,
+          height: edge,
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.8,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          'aria-hidden': 'true',
+          focusable: 'false',
+          style: { flex: '0 0 auto' },
+        },
+        ...paths.map((d, index) => h('path', { key: index, d })),
+      )
+    }
+
     function Field({ id, label, hint, hintId, children }) {
       return h(
         'div',
@@ -1416,6 +1556,8 @@ window.__ModuleLoader__.load({
       const [vaultFile, setVaultFile] = React.useState(null)
       const [vaultPreview, setVaultPreview] = React.useState(null)
       const [refreshEpoch, setRefreshEpoch] = React.useState(0)
+      const [showSetup, setShowSetup] = React.useState(false)
+      const [setupModeBefore, setSetupModeBefore] = React.useState(null)
       const [copiedMark, setCopiedMark] = React.useState('')
       const tabRefs = React.useRef([])
       const importFileRef = React.useRef(null)
@@ -1573,6 +1715,61 @@ window.__ModuleLoader__.load({
           },
           { refresh: false },
         )
+      }
+
+      function openSetup() {
+        if (busy !== '') return
+        setSetupModeBefore(mode)
+        setShowSetup(true)
+      }
+
+      function closeSetup() {
+        const before = setupModeBefore
+        setShowSetup(false)
+        setFeedback(null)
+        void (async () => {
+          const data = await fetchStatus()
+          if (data !== undefined && before !== null && data.mode !== before) setSelectedTab(null)
+          setPreview(null)
+          setApplyResult(null)
+          setRefreshEpoch((current) => current + 1)
+        })()
+      }
+
+      React.useEffect(() => {
+        if (!showSetup) return undefined
+        if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return undefined
+        const onKeyDown = (event) => {
+          if (event?.key === 'Escape') {
+            if (typeof event.preventDefault === 'function') event.preventDefault()
+            closeSetup()
+          }
+        }
+        document.addEventListener('keydown', onKeyDown)
+        return () => document.removeEventListener('keydown', onKeyDown)
+      }, [showSetup, setupModeBefore])
+
+      const switchModeFromOverview = (next) => {
+        if (busy !== '' || loading || loadFailed) return undefined
+        if (next === mode) {
+          openSetup()
+          return undefined
+        }
+        return run('mode', 'overview', async () => {
+          await call('settings', { mode: next }, t)
+          const data = await fetchStatus()
+          if (data !== undefined) setSelectedTab(null)
+          if (next !== 'file') {
+            setSetupModeBefore(next)
+            setShowSetup(true)
+          } else {
+            setShowSetup(false)
+            setSetupModeBefore(null)
+          }
+          return fmt(t('dashModeSwitched'), {
+            mode: t(next === 'file' ? 'modeFile' : next === 'lan' ? 'modeLan' : 'modeManaged'),
+          })
+        }, { refresh: false })
       }
 
       const push = (force) => {
@@ -2060,8 +2257,20 @@ window.__ModuleLoader__.load({
           'button',
           {
             type: 'button',
-            className: 'ps-btn',
+            className: 'ps-btn ps-action',
             style: { ...styles.button, marginLeft: 'auto' },
+            disabled: busy !== '',
+            onClick: openSetup,
+          },
+          h(DashIcon, { kind: 'setup', size: 14 }),
+          h('span', null, t('dashSetup')),
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'ps-btn',
+            style: styles.button,
             title: t('refreshHint'),
             disabled: busy !== '' || loading,
             onClick: () => {
@@ -2095,7 +2304,8 @@ window.__ModuleLoader__.load({
               onClick: () => setSelectedTab(id),
               onKeyDown: (event) => onTabKey(event, index),
             },
-            t(key),
+            h(DashIcon, { kind: id, size: 14 }),
+            h('span', null, t(key)),
           )
         }),
       )
@@ -3329,6 +3539,200 @@ window.__ModuleLoader__.load({
         )
       }
 
+      // ── persistent dashboard + setup entry (visible on every tab) ──────────
+      const dashInv = status?.inventory ?? null
+      const dashFull = dashInv?.tiers?.full ?? null
+      const dashExcluded = dashInv?.excluded ?? null
+      const dashLocalBytes =
+        (dashExcluded?.sessions?.bytes ?? 0) +
+        (dashExcluded?.attachments?.bytes ?? 0) +
+        (dashExcluded?.memory?.bytes ?? 0) +
+        (dashExcluded?.rewind?.bytes ?? 0)
+      const dashBackups = Array.isArray(status?.backups) ? status.backups.length : 0
+      const dashModeLabel =
+        mode === 'file'
+          ? t('modeFile')
+          : mode === 'lan'
+            ? t('modeLan')
+            : mode === 'managed'
+              ? t('modeManaged')
+              : t('modeFile')
+      let dashHost = ''
+      if (mode !== 'file' && typeof status?.settings?.serverUrl === 'string') {
+        try {
+          dashHost = new URL(status.settings.serverUrl).host
+        } catch {
+          dashHost = ''
+        }
+      }
+      const dashDescription =
+        mode === 'file'
+          ? t('dashFileDesc')
+          : status?.configured === false
+            ? t('dashNotConfigured')
+            : dashHost === ''
+              ? t('dashNoHost')
+              : fmt(t('dashServerDesc'), { host: dashHost })
+      const dashStats = [
+        {
+          key: 'plugins',
+          value: dashFull === null ? '—' : String(dashFull.bundles ?? 0),
+          label: t('dashStatPlugins'),
+          sub: fmt(t('dashStatPluginsSub'), {
+            auto: dashFull?.plugins?.autoInstallable ?? 0,
+            manual: dashFull?.plugins?.manual ?? 0,
+          }),
+        },
+        {
+          key: 'keys',
+          value: dashFull === null ? '—' : String(dashFull.apiKeyRefs ?? 0),
+          label: t('dashStatKeys'),
+          sub: t('dashStatKeysSub'),
+        },
+        {
+          key: 'backups',
+          value: String(dashBackups),
+          label: t('dashStatBackups'),
+          sub: t('dashStatBackupsSub'),
+        },
+        {
+          key: 'config',
+          value: dashFull === null ? '—' : formatBytes(dashFull.bytes ?? 0),
+          label: t('dashStatConfig'),
+          sub: t('dashStatConfigSub'),
+        },
+        {
+          key: 'local',
+          value: dashInv === null ? '—' : formatBytes(dashLocalBytes),
+          label: t('dashStatLocal'),
+          sub: t('dashStatLocalSub'),
+        },
+      ]
+      const dashFeatures = [
+        ['sync', 'dashFeatureSyncTitle', 'dashFeatureSyncDesc'],
+        ['share', 'dashFeatureShareTitle', 'dashFeatureShareDesc'],
+        ['backups', 'dashFeatureBackupsTitle', 'dashFeatureBackupsDesc'],
+        ['inventory', 'dashFeatureInventoryTitle', 'dashFeatureInventoryDesc'],
+        ['vault', 'dashFeatureVaultTitle', 'dashFeatureVaultDesc'],
+      ]
+      const overviewBlock =
+        status === null
+          ? null
+          : h(
+              'section',
+              { className: 'ps-dashboard', 'aria-label': t('dashTitle') },
+              h(
+                'div',
+                { className: 'ps-dash-head' },
+                h(
+                  'div',
+                  { style: { minWidth: 0, display: 'flex', flexDirection: 'column' } },
+                  h('div', { className: 'ps-eyebrow' }, t('dashEyebrow')),
+                  h('h2', { className: 'ps-dash-title' }, t('dashTitle')),
+                  h('p', { className: 'ps-dash-desc' }, dashDescription),
+                ),
+                h('span', { className: 'ps-current-chip', style: { alignSelf: 'flex-start', marginTop: '2px' } }, dashModeLabel),
+              ),
+              feedbackView('overview'),
+              h(
+                'div',
+                { className: 'ps-mode-grid', role: 'group', 'aria-label': t('modeSection') },
+                ...MODES.map(([id, labelKey, tagKey]) =>
+                  h(
+                    'button',
+                    {
+                      key: `overview-mode:${id}`,
+                      id: `ps-overview-mode-${id}`,
+                      type: 'button',
+                      className: `ps-mode-option${mode === id ? ' is-current' : ''}`,
+                      'aria-current': mode === id ? 'true' : undefined,
+                      disabled: busy !== '' || loading || loadFailed,
+                      onClick: () => void switchModeFromOverview(id),
+                    },
+                    h(
+                      'span',
+                      { className: 'ps-mode-head' },
+                      h(DashIcon, { kind: id, size: 16 }),
+                      h('span', { className: 'ps-mode-title' }, t(labelKey)),
+                      mode === id ? h('span', { className: 'ps-current-chip' }, t('dashCurrent')) : null,
+                    ),
+                    h(
+                      'span',
+                      { className: 'ps-mode-desc' },
+                      t(id === 'file' ? 'dashModeDescFile' : id === 'lan' ? 'dashModeDescLan' : 'dashModeDescManaged'),
+                    ),
+                    h('span', { className: 'ps-stat-sub' }, t(tagKey)),
+                  ),
+                ),
+              ),
+              h(
+                'div',
+                { className: 'ps-stat-grid' },
+                ...dashStats.map((stat) =>
+                  h(
+                    'div',
+                    { key: `stat:${stat.key}`, className: 'ps-stat' },
+                    h('div', { className: 'ps-stat-value' }, stat.value),
+                    h('div', { className: 'ps-stat-label' }, stat.label),
+                    h('div', { className: 'ps-stat-sub' }, stat.sub),
+                  ),
+                ),
+              ),
+              h(
+                'div',
+                { className: 'ps-feature-grid' },
+                ...dashFeatures.map(([id, titleKey, descKey]) =>
+                  h(
+                    'button',
+                    {
+                      key: `feature:${id}`,
+                      id: `ps-feature-${id}`,
+                      type: 'button',
+                      className: 'ps-feature',
+                      disabled: busy !== '',
+                      onClick: () => setSelectedTab(id),
+                    },
+                    h(
+                      'span',
+                      { className: 'ps-feature-head' },
+                      h(DashIcon, { kind: id, size: 16 }),
+                      h('span', { className: 'ps-feature-title' }, t(titleKey)),
+                    ),
+                    h('span', { className: 'ps-feature-desc' }, t(descKey)),
+                  ),
+                ),
+              ),
+            )
+
+      const setupPanel =
+        showSetup === false
+          ? null
+          : h(
+              'section',
+              { className: 'ps-setup-panel', 'aria-label': t('dashSetupTitle') },
+              h(
+                'div',
+                { className: 'ps-setup-head' },
+                h(
+                  'div',
+                  { style: { minWidth: 0 } },
+                  h('h2', null, t('dashSetupTitle')),
+                  h('p', null, t('dashSetupHint')),
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'ps-btn',
+                    style: styles.button,
+                    onClick: closeSetup,
+                  },
+                  t('dashClose'),
+                ),
+              ),
+              h(SyncSettings, { t, embedded: true, key: `setup:${setupModeBefore ?? ''}` }),
+            )
+
       return h(
         'div',
         { className: 'ps-ui ps-root', style: styles.page },
@@ -3344,6 +3748,8 @@ window.__ModuleLoader__.load({
                 { role: 'alert', style: styles.errorBox },
                 fmt(t('statusLoadFailed'), { message: pageError }),
               ),
+          setupPanel,
+          overviewBlock,
           tablist,
           h(
             'div',
@@ -3363,7 +3769,7 @@ window.__ModuleLoader__.load({
 
     // ── plugin settings page: mode + connection + pairing only ──────────────
 
-    function SyncSettings({ t, onOpenPage }) {
+    function SyncSettings({ t, onOpenPage, embedded = false }) {
       const [status, setStatus] = React.useState(null)
       const [loadError, setLoadError] = React.useState('')
       const [form, setForm] = React.useState({ serverUrl: '', syncKey: '', deviceName: '' })
@@ -4078,7 +4484,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'ps-settings', style: styles.settingsInner },
-          h('h3', { style: styles.settingsTitle }, t('settingsTitle')),
+          embedded ? null : h('h3', { style: styles.settingsTitle }, t('settingsTitle')),
           loading
             ? h(
                 'div',
@@ -4114,7 +4520,7 @@ window.__ModuleLoader__.load({
                   ),
                 ),
               ),
-          guideBlock,
+          embedded ? null : guideBlock,
           modeSection,
           newKeyBlock,
           connectionSection,

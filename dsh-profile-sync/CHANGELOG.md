@@ -3,6 +3,48 @@
 All notable changes to this plugin. Versions follow the `version` field in
 `dsh-profile-sync/package.json`.
 
+## 0.10.0 — 2026-12-20
+
+UI capability and discoverability upgrade (feedback: the sidebar page had too few
+functions, users did not know they needed the plugin page for the three-mode
+choice, and the UI felt bare):
+
+- **Persistent control-center dashboard** on the sidebar page (above the tabs,
+  on every tab once status loads): eyebrow/title, current mode and connection
+  summary, a prominent **三选一 / pick-a-mode** grid with descriptions and
+  current marker, five live stat cards (plugins with auto/manual split, API-key
+  refs, local backups, config snapshot size, data outside the snapshot), and
+  five icon feature cards that jump to Sync, Export & import, Backups, Data
+  inventory and Encrypted vault.
+- **Three-mode selection directly in the sidebar**: clicking a mode card calls
+  `settings` to switch mode (server mode as truth), resets to the appropriate
+  default tab, and opens the connection editor for server modes. Users no longer
+  need to know that the plugin settings page contains this choice. Failure
+  feedback is shown in the dashboard.
+- **Inline “Mode & connection” setup panel**: a header button opens the full
+  connection UI inside the sidebar page — mode cards + deployment help, service
+  URL, sync key/regenerate, device name, pairing copy/paste, Save/Test — reusing
+  the same `SyncSettings` component as the plugin settings page via an
+  `embedded` prop. It is an inline card (not an overlay), includes a Close
+  button + Escape handling, and closing refreshes status/preview and resets the
+  selected tab only when the mode actually changed. The plugin page still keeps
+  only plugin settings and its “Open Profile sync page” shortcut.
+- **Visual refresh**: gradient/rule dashboard card, rounded mode/feature cards
+  with hover transitions, icon set (sync/export/backups/inventory/vault/setup
+  and mode icons), tab icons, pill current-state chips, stat typography,
+  container-query responsive layouts (5→2 stat columns, 3→1 mode cards, feature
+  cards stack), reduced-motion respected, all colours via existing DSH theme
+  aliases, no new dependency, no fixed overlays or DOM injection.
+- i18n zh/en grew to 324 keys each (dashboard labels/descriptions); no old
+  "below/下方" wording, no hex hardcodes, no fixed positioning.
+- Tests: panel **206/206** (196 prior + 10 new H1–H10 checks for dashboard
+  structure, stat/feature cards, inline setup fields, embedded current-mode
+  selection, Escape/close returning to the page, feature-card navigation, and
+  switching a fresh file-mode machine to self-hosted from the overview with
+  server mode + form verified); e2e **125/125** unchanged.
+- Includes the 0.9.1 DSH 0.3.x `connection.requestRejection` compatibility fix.
+  No backend/route/protocol/settings changes beyond 0.9.1.
+
 ## 0.9.1 — 2026-12-20
 
 Hotfix for "forbidden" on current DSH Desktop Hosts (0.3.x):

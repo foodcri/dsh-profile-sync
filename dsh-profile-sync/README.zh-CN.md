@@ -3,7 +3,7 @@
 把一台电脑上的 DSH profile 同步到另一台电脑：插件清单、`cordis.patch.yml`（含模型/provider 设置）、`pnpm-workspace.yaml`。
 存储在你自己的同步服务里，命名空间由 **登录的 DeepSeek 账号 + 同步密钥** 派生，所以换电脑登录同一账号就能取回同一份配置。
 
-> **当前推荐版本：0.9.1** — 升级后重启 DSH；无需重新生成密钥或重新配置。日常使用改到侧边栏**「配置同步」独立页面**（同步 / 导出与导入 / 备份与回滚 / 数据清单 / 保险箱五个任务页）；插件页只保留插件自身设置。详见[发布说明](docs/RELEASE-0.9.1.md)（0.9.1 修复当前 DSH 上读取状态/导出报 forbidden 的问题）。
+> **当前推荐版本：0.10.0** — 升级后重启 DSH；无需重新生成密钥或重新配置。侧边栏**「配置同步」**页面现在带常驻控制台：三选一方式卡 + 内嵌**「使用方式与连接」**设置（无需去插件页），实时统计卡与五大功能入口（同步 / 导出与导入 / 备份与回滚 / 数据清单 / 保险箱）。插件页仍只保留插件设置。详见[发布说明](docs/RELEASE-0.10.0.md)。
 
 - 同步范围：`package.json`、`cordis.patch.yml`、`pnpm-workspace.yaml`
 - 不同步：会话记录、附件、`~/.dsh/storages` 里的插件数据、Mnemon 长期记忆；API Key 默认留在 `~/.dsh/.credentials.yaml`，不进同步服务（0.8.0 可选「加密 API Key 保险箱」生成独立加密文件，由你自己携带）
@@ -178,7 +178,7 @@ node worker/dev-server.js --host 0.0.0.0 --port 8787 --data /var/lib/dsh-profile
 开发机实测（2026-12-18）：
 
 - `node test/e2e.mjs` → 125/125 通过（连续 10 次）：推送/预览/确认/应用/备份回滚（列表、恢复、Agent 工具 restore、非法/不存在备份不产生副作用、20 份满额时恢复最旧备份）、local-ahead 与 diverged 防护、`remote-missing`（远端被删/换密钥后可推送）、部分快照收敛（含 0.7.0 旧 digest/旧 state 兼容）与 `expectedRemoteRevision` 过期拒绝、三档导出（默认团队分享、团队档去设备名/ID、伪造 team+patch 被拒、完整迁移风险确认、公开清单只留名称与 registry 版本且跳过内置 bundle）、`!!js` 明确确认、凭据清单、精确 IP Host 白名单（IPv4 前缀绕过与 IPv6 `[::1]`）、非合法封套拒绝、弱密钥/非法 URL 原子校验、Worker 入口缓存后并发 409、文件方式不探测远端、Desktop shell 来源放行；0.8.0 新增随身切换数据清单统计/不泄露值与路径、保险箱口令/加解密/篡改拒绝/预览/覆盖确认等用例。
-- `node test/panel.mjs` → 196/196 通过：多 slot harness 加载真实 `client.js` + 极简假 React，覆盖 `plugins.bundle.config`/`main`/`sidebar.panellist` 注册与隔离、设置页仅含设置且可跳转、主页面五 tab 键盘导航与状态矩阵、确认/取消/force、导出导入、备份恢复、数据清单、保险箱、U1 设置方式失败/陈旧偏好/重开回归、焦点归还、首次加载失败态与英文文案；旧 27 项行为全部迁移保留。
+- `node test/panel.mjs` → 206/206 通过：多 slot harness 加载真实 `client.js` + 极简假 React，覆盖 `plugins.bundle.config`/`main`/`sidebar.panellist` 注册与隔离、设置页仅含设置且可跳转、主页面五 tab 键盘导航与状态矩阵、确认/取消/force、导出导入、备份恢复、数据清单、保险箱、U1 设置方式失败/陈旧偏好/重开回归、焦点归还、首次加载失败态与英文文案；旧 27 项行为全部迁移保留。
 - 真机：面板保存设置 → 生成密钥 → 测试连接 → 推送本机成功；快照含 3 个文件（`package.json` 1191B、`cordis.patch.yml` 19095B、`pnpm-workspace.yaml` 563B）、12 个依赖、18 个 bundle；应用前后本地 digest 完全一致。
 - 面板在 DSH 插件详情页正常显示（用户确认）。
 - 冲突视图真机验证：在测试后端里造了一次「远端多改一行」，面板把状态切到「远端有更新」、自动列出 `cordis.patch.yml` 标为「仅远端改」，「看差异」里显示 `+# …` 那一行（用户确认）；随后把远端快照还原，远端/本地/记录三方 digest 重新一致（`a761530b…`）。
