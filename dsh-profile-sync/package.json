@@ -1,6 +1,6 @@
 {
   "name": "dsh-profile-sync",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "private": true,
   "description": "把 DSH profile 的插件清单、配置和 provider 设置同步到另一台电脑：独立的侧边栏「配置同步」页面分五个任务页（同步 / 导出与导入 / 备份与回滚 / 数据清单 / 加密 API Key 保险箱），支持文件、自建服务、托管服务三种方式；插件页只保留同步方式、服务地址、密钥等插件设置。",
   "license": "MIT",

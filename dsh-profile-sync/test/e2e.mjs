@@ -57,6 +57,10 @@ function makeContext() {
   const failInstall = new Set()
   const routes = {}
   const tools = {}
+  // DSH 0.3.x still provides a `connection` service but removed
+  // `requestRejection`; keep the default fixture in that shape so every route
+  // test exercises the current Host contract.
+  const connectionService = { browserPeer: {}, authentication: {} }
   const toolsService = {
     register(definition) {
       tools[definition.name] = definition
@@ -127,7 +131,7 @@ function makeContext() {
         }
       }
       if (name === 'connection') {
-        return { requestRejection: () => undefined }
+        return connectionService
       }
       if (name === 'tools') {
         return toolsService
@@ -135,7 +139,7 @@ function makeContext() {
       return undefined
     },
   }
-  return { ctx, credentials, credentialRefs, installed, failInstall, routes, tools }
+  return { ctx, credentials, credentialRefs, installed, failInstall, routes, tools, connectionService }
 }
 
 function makeReq(method, url, body) {

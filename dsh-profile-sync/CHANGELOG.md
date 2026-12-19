@@ -3,6 +3,28 @@
 All notable changes to this plugin. Versions follow the `version` field in
 `dsh-profile-sync/package.json`.
 
+## 0.9.1 — 2026-12-20
+
+Hotfix for "forbidden" on current DSH Desktop Hosts (0.3.x):
+
+- **Cause**: the desktop panel route's trust check unconditionally called
+  `connection.requestRejection(req)` whenever a `connection` service existed.
+  DSH ≥ 0.2.2 replaced that method with WebServer admission Peers and the
+  desktop `connection` service still exists but has no `requestRejection`;
+  the call threw `TypeError`, was caught as "connection rejected", and returned
+  `403 {ok:false,error:{code:'forbidden',message:'forbidden'}}` for every panel
+  request — so status, push/pull, export/import and restore all failed.
+- **Fix**: call `requestRejection` only when it is actually a function (old
+  Hosts); on current DSH the existing Origin/Host allow-list guard plus the
+  WebServer's authenticated route admission remain authoritative. No route,
+  protocol, client UI or security-policy change.
+- **Regression**: the e2e Host fixture now models DSH 0.3.x (`connection`
+  service without `requestRejection`) for every route test; before the fix the
+  whole panel suite would fail with 403. `node test/e2e.mjs` **125/125** and
+  `node test/panel.mjs` **196/196** pass after the fix.
+- **Upgrade**: pull/update to 0.9.1 and **restart DSH** (the Host module is
+  loaded at startup). No keys, settings, backups or snapshots need to change.
+
 ## 0.9.0 — 2026-12-20
 
 Sidebar UI refactor (from user request: daily use belongs in a dedicated

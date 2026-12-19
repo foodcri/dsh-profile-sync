@@ -1655,7 +1655,14 @@ function makeTrustCheck(ctx, connection) {
   }
 
   return function trustedRequest(req) {
-    if (connection !== undefined) {
+    // DSH ≥ 0.2.2 replaced `connection.requestRejection` with a WebServer
+    // admission Peer; the service object is still present but has no such
+    // method. Call it only when the running Host actually provides it —
+    // otherwise the Origin/Host guard below (plus the WebServer's own
+    // authenticated route admission) is authoritative. The previous
+    // unconditional call threw TypeError and turned every panel request into
+    // 403 forbidden on current DSH releases.
+    if (connection !== undefined && typeof connection.requestRejection === 'function') {
       try {
         if (connection.requestRejection(req) !== undefined) return { ok: false, reason: 'connection rejected' }
       } catch {

@@ -7,7 +7,7 @@ rebuilt by hand.
 
 [中文说明](README.zh-CN.md) · [Step-by-step guide](docs/GUIDE.md) · [Security model](https://github.com/foodcri/dsh-profile-sync/blob/main/SECURITY.md)
 
-> **Current recommended release: 0.9.0** — upgrade and restart DSH; no need to regenerate keys or reconfigure. Daily use now has its own **sidebar page “Profile sync”** (Sync / Export & import / Backups / Inventory / Vault); the plugin page keeps only plugin settings (mode, service URL, key, device name, pairing). See [release notes](docs/RELEASE-0.9.0.md).
+> **Current recommended release: 0.9.1** — upgrade and restart DSH; no need to regenerate keys or reconfigure. Daily use now has its own **sidebar page “Profile sync”** (Sync / Export & import / Backups / Inventory / Vault); the plugin page keeps only plugin settings (mode, service URL, key, device name, pairing). See [release notes](docs/RELEASE-0.9.1.md) (0.9.1 fixes “forbidden” on current DSH Hosts).
 
 ```
 package.json            bundle selection + dependencies

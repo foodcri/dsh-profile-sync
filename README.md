@@ -6,11 +6,12 @@ A **DeepSeek Harness** plugin that moves a profile's declarative configuration
 between machines. Your plugin list, provider setup and patch layer follow you to
 another computer instead of being rebuilt by hand.
 
-> **Current recommended release: 0.9.0.** Upgrade and restart DSH; no need to
+> **Current recommended release: 0.9.1.** Upgrade and restart DSH; no need to
 > regenerate sync keys or reconfigure. Daily use now lives on its own **sidebar
 > page “Profile sync”** (Sync / Export & import / Backups / Inventory / Vault);
 > the plugin page keeps only plugin settings (mode, service URL, key, device
-> name, pairing). See [release notes](dsh-profile-sync/docs/RELEASE-0.9.0.md).
+> name, pairing). See [release notes](dsh-profile-sync/docs/RELEASE-0.9.1.md)
+> (0.9.1 fixes “forbidden” on current DSH Hosts).
 
 [中文说明](README.zh-CN.md) · [Plugin README](dsh-profile-sync/README.md) · [Guide](dsh-profile-sync/docs/GUIDE.md) · [Security](SECURITY.md)
 
