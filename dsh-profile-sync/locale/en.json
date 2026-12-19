@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Profile sync",
-    "description": "Pick one of three ways to sync this profile's config (bundle list, cordis.patch.yml, provider settings): (1) file export/import — no server, with three tiers: Full migration, Team share (no provider settings) and Public list (plugin names and versions only); (2) a self-hosted sync service on an always-on machine or LAN; (3) a managed deployment on Cloudflare Workers or a VPS with a domain. Differing or conflicting files are listed with an expandable diff, and plugins that cannot be installed automatically produce a copy-ready install prompt. Sessions, plugin data and API keys are not synced.",
+    "description": "Use the dedicated Profile sync page in the sidebar: Sync, Export & import, Backups, Inventory and encrypted API-key vault. Plugin settings only hold the sync mode, service URL, key, device name and pairing.",
     "detail": "docs/DETAIL.md"
   }
 }

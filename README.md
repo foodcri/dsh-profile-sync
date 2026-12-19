@@ -6,13 +6,11 @@ A **DeepSeek Harness** plugin that moves a profile's declarative configuration
 between machines. Your plugin list, provider setup and patch layer follow you to
 another computer instead of being rebuilt by hand.
 
-> **Current recommended release: 0.8.0.** Upgrade from 0.7.x and restart DSH;
-> no need to regenerate sync keys or reconfigure. New: a live **“What travels”
-> inventory** for the home / office / travel workflow, and an optional
-> **passphrase-encrypted API-key vault** carried as a separate file (never
-> through the sync service). See [release notes](dsh-profile-sync/docs/RELEASE-0.8.0.md)
-> and the [mobility research](dsh-profile-sync/docs/MOBILITY.zh-CN.md)
-> (Chinese) for what really migrates and what stays local.
+> **Current recommended release: 0.9.0.** Upgrade and restart DSH; no need to
+> regenerate sync keys or reconfigure. Daily use now lives on its own **sidebar
+> page “Profile sync”** (Sync / Export & import / Backups / Inventory / Vault);
+> the plugin page keeps only plugin settings (mode, service URL, key, device
+> name, pairing). See [release notes](dsh-profile-sync/docs/RELEASE-0.9.0.md).
 
 [中文说明](README.zh-CN.md) · [Plugin README](dsh-profile-sync/README.md) · [Guide](dsh-profile-sync/docs/GUIDE.md) · [Security](SECURITY.md)
 
@@ -59,8 +57,9 @@ published to npm. `Update` appears on the card when a newer version is listed.
 Plugins → Add plugin → local directory → <path to dsh-profile-sync>
 ```
 
-Either way, restart DSH afterwards. The panel lives on the bundle's page under
-**Plugins**.
+Either way, restart DSH afterwards. Daily use is in the sidebar's **Profile sync**
+page (five task tabs); the plugin detail page under **Plugins** holds only the
+plugin's own settings (sync mode, service URL, key, device name, pairing).
 
 A git dependency works too:
 
@@ -70,6 +69,12 @@ pnpm add "github:foodcri/dsh-profile-sync#path:dsh-profile-sync"
 
 ## Features
 
+- **Dedicated sidebar page (0.9.0)**: the sidebar row opens a full task page
+  with five tabs — **Sync** (state-driven primary action, diff/conflicts,
+  missing plugins), **Export & import** (three tiers, file/paste import, risk
+  confirmation), **Backups** (inline restore), **Inventory** (what travels and
+  what stays local), **Vault** (encrypted API-key hand-off). Switching tabs
+  keeps drafts/previews; the plugin settings page no longer hosts daily use.
 - **Snapshot sync** over a small HTTP service, namespaced by your signed-in
   account plus a sync key — change either and you get a different namespace.
 - **Per-file conflict reporting**: `both`, `local-only`, `remote-only`, `added`,
@@ -87,7 +92,7 @@ pnpm add "github:foodcri/dsh-profile-sync#path:dsh-profile-sync"
 - **Missing plugins install themselves** through the profile's plugin manager
   when the spec is a plain registry version; anything else produces a copy-ready
   install prompt for an agent.
-- **“What travels” inventory (0.8.0)**: the panel and `status.inventory` show
+- **“What travels” inventory (0.8.0)**: the sidebar Inventory tab and `status.inventory` show
   live per-tier contents (files, sizes, bundles, manual-only dependencies,
   `apiKeyEnv` names, `!!js` count) and what stays local (credentials, sessions,
   attachments, workspaces, rewind checkpoints, Mnemon memory, schedules).
@@ -99,7 +104,7 @@ pnpm add "github:foodcri/dsh-profile-sync#path:dsh-profile-sync"
   through the sync service, passphrase is not stored, env-only keys and login
   records are not included.
 - **Agent tool** `profile_sync` (`status` / `push` / `pull` / `apply` / `restore`) — the same
-  functions the panel calls; vault operations stay panel-only.
+  functions the panel calls; vault operations stay in the sidebar Vault tab only.
 - **No build step, no dependencies.** Plain ES modules on both halves.
 
 ## Safety in one paragraph

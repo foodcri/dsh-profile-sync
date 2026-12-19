@@ -7,7 +7,7 @@ rebuilt by hand.
 
 [中文说明](README.zh-CN.md) · [Step-by-step guide](docs/GUIDE.md) · [Security model](https://github.com/foodcri/dsh-profile-sync/blob/main/SECURITY.md)
 
-> **Current recommended release: 0.8.0** — upgrade and restart DSH; no need to regenerate keys or reconfigure. Adds the live “What travels” inventory and optional encrypted API-key vault. See [release notes](docs/RELEASE-0.8.0.md) and the [mobility research](docs/MOBILITY.zh-CN.md) (Chinese).
+> **Current recommended release: 0.9.0** — upgrade and restart DSH; no need to regenerate keys or reconfigure. Daily use now has its own **sidebar page “Profile sync”** (Sync / Export & import / Backups / Inventory / Vault); the plugin page keeps only plugin settings (mode, service URL, key, device name, pairing). See [release notes](docs/RELEASE-0.9.0.md).
 
 ```
 package.json            bundle selection + dependencies
@@ -33,8 +33,7 @@ time.
 | **Self-hosted** | an always-on machine (NAS, router box, spare laptop) | free | Two machines you use regularly, same LAN |
 | **Managed** | Cloudflare Workers or a VPS, plus a domain | a domain, ~$6/yr | Reachable anywhere, no machine has to stay on |
 
-The panel shows a mode picker at the top and then renders only what that mode
-needs, including copy-ready commands.
+The **Profile sync** page in the sidebar opens a five-tab task page (Sync, Export & import, Backups, Inventory, Vault); the plugin's detail page under **Plugins** keeps only its settings: sync mode, deployment help, service URL, key, device name, pairing, Save/Test. A button on the settings page opens the sidebar page via the host layout service.
 
 ## Install
 
@@ -50,7 +49,8 @@ Or from the Discover tab with the repository index:
 https://raw.githubusercontent.com/foodcri/dsh-profile-sync/main/market/index.json
 ```
 
-then restart DSH. The bundle's page under **Plugins** carries the panel.
+either way, restart DSH. Daily use is in the sidebar's **Profile sync** page;
+the plugin detail page under **Plugins** holds its settings.
 
 ## What it does
 
@@ -122,7 +122,7 @@ lib/core.js         Pure functions — hashing, diffing, snapshot validation
 worker/src/         Sync service: shared handler, Worker entry, Node server
 worker/dev-server.js  Run the service locally or self-host it
 test/e2e.mjs        125 end-to-end checks
-test/panel.mjs      27 panel checks (real client.js + fake React)
+test/panel.mjs      196 panel checks (real client.js + fake React, multi-slot sidebar/settings harness)
 ```
 
 ## Development
@@ -131,7 +131,7 @@ Node 20+ and nothing else — no dependencies, no test framework.
 
 ```bash
 node test/e2e.mjs      # 125 end-to-end checks (real Host module, local service, fake KV Worker)
-node test/panel.mjs    # 27 panel checks (real client.js + minimal fake React)
+node test/panel.mjs    # 196 panel checks (real client.js + minimal fake React, sidebar/settings slots)
 node worker/dev-server.js --host 127.0.0.1 --port 8787 --data ./.dev-data
 ```
 

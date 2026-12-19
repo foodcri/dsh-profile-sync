@@ -3,6 +3,59 @@
 All notable changes to this plugin. Versions follow the `version` field in
 `dsh-profile-sync/package.json`.
 
+## 0.9.0 — 2026-12-20
+
+Sidebar UI refactor (from user request: daily use belongs in a dedicated
+sidebar page; plugin-page settings stay plugin settings only):
+
+- **Dedicated sidebar page**: `client.js` now registers `sidebar.panellist`
+  (`id: 'dsh-profile-sync'`, order 5, localized `navLabel`, inline SVG icon) and
+  the matching root `main` keyed slot (`key: 'dsh-profile-sync'`). Selecting the
+  row opens a full-width task page with five tabs: **Sync** (state hero and
+  primary action, diff/conflicts, missing plugins), **Export & import** (three
+  tiers, file/paste import, risk confirmation, inventory), **Backups**
+  (row-inline restore confirmation), **Inventory**, **Vault**.
+- **Plugin settings only**: `plugins.bundle.config` detail renders only mode
+  cards + deployment help, service URL, sync key (generate/regenerate one-time
+  flow), device name, pairing copy/paste, Save/Test and an optional "Open
+  Profile sync page" button (`ctx.layout.selectPanel('dsh-profile-sync')`, with
+  a plain-text fallback when the layout service is unavailable). No status,
+  diff, backups, export/import, inventory or vault controls remain there.
+  `summary` view still returns the summary text.
+- **Interaction logic**: state-driven primary action matrix
+  (empty/remote-missing/local-ahead → push; remote-ahead/never-synced → apply;
+  diverged → preview; in-sync → no primary CTA; remoteError/unconfigured →
+  refresh guidance only), file mode defaults to Export & import, only the
+  active tab renders, parent state keeps drafts/previews/confirmations across
+  tab switches (no requests on tab change), local result/error feedback next to
+  its task, single-flight busy, accessible tablist with Arrow/Home/End, focus
+  restoration for actions whose trigger unmounts. i18n zh/en 289/289 keys,
+  English UI has no Chinese remnants/old "below" wording.
+- **Fixed from review**: settings mode display now uses the server
+  `status.mode` as truth (stale localStorage only fallback and cleared on
+  conflict); mode change requests happen before any local preference write and
+  failures leave display/localStorage untouched; pairing preference is written
+  only after success; first-load failure shows a short "state not read" badge
+  and single alert instead of repeated "Checking…"; in-sync preview success no
+  longer says to click preview; English local-install list uses localized
+  parentheses.
+- **Tests**: e2e **125/125**; panel **196/196** (multi-slot harness for
+  `plugins.bundle.config`, `main`, `sidebar.panellist`; 170 prior panel behaviors
+  re-targeted plus 26 U1–U5 regressions). Fixed pre-existing flaky vault tamper
+  test (base64url tag last-character padding could leave bytes unchanged; now
+  flips a decoded tag byte and ran 10/10 green). Dictionary keys 289/289 and
+  literal keys 209 with no missing entries.
+- **Docs**: README/GUIDE (en/zh) explain the sidebar page vs plugin settings
+  split and update test counts; `docs/RELEASE-0.9.0.md` records release and
+  manual-verification boundary. No Host API, route, worker protocol, state or
+  snapshot schema changes; upgrading requires only restarting DSH.
+
+Known boundary: real DSH Electron DOM/focus rings/280px sidebar/theme/narrow
+screen and real clipboard/download were not manually walked; automated coverage
+uses the real `client.js` with a fake React and fake host. All 0.7.2 / 0.8.0
+real-machine disclosures still apply. P2/P3 from review (unmounted-trigger focus
+paths beyond the fixed set, real locale runtime) remain backlog for 0.9.x.
+
 ## 0.8.0 — 2026-12-19
 
 Mobility / “home, office, travel” feature pass (research: `docs/MOBILITY.zh-CN.md`):

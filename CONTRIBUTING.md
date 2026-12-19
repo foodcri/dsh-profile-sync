@@ -24,7 +24,7 @@ dependency.
 ```bash
 cd dsh-profile-sync
 node test/e2e.mjs          # 125 checks: sync, conflicts, export/import, security, inventory, vault, Worker concurrency
-node test/panel.mjs        # 27 panel checks: real client.js + fake React, loading, confirmations, pairing, inventory/vault UI
+node test/panel.mjs        # 196 panel checks: real client.js + fake React, sidebar main/panellist + settings slots
 node worker/dev-server.js --host 127.0.0.1 --port 8787 --data ./.dev-data   # local sync service
 ```
 

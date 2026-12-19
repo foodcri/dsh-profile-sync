@@ -2,8 +2,7 @@
 
 [中文版](GUIDE.zh-CN.md)
 
-Open **Plugins → Profile sync** to reach the panel. The top row is the mode
-picker; everything below it belongs to the selected mode.
+0.9.0 splits the UI in two: daily use is the **Profile sync** page in the sidebar (five task tabs: Sync, Export & import, Backups, Inventory, Vault); the plugin settings page (**Plugins → Profile sync → details**) only configures sync mode, service URL, key, device name and pairing, with Save/Test. A button on the settings page opens the sidebar page when the host layout service is available.
 
 ---
 
@@ -27,7 +26,7 @@ The **What travels** section shows live counts for this profile per tier and wha
 
 - Carry API keys referenced by `apiKeyEnv` from one computer to a new one as a separate passphrase-encrypted file (scrypt + AES-256-GCM). Only keys stored in `~/.dsh/.credentials.yaml` are included; env-only keys and login/authorization records are not.
 - The file never goes through the sync service, and the passphrase (8+ characters) is not stored. Choose a trusted transfer channel and a strong unique passphrase.
-- Import decrypts and previews names/existing conflicts first; overwriting an existing key needs explicit confirmation. Values are never shown. Vault actions are panel-only.
+- Import decrypts and previews names/existing conflicts first; overwriting an existing key needs explicit confirmation. Values are never shown. Vault actions live only in the sidebar Vault tab.
 
 1. Choose a tier.
 2. **Export config file** downloads a `.json`; **Copy config text** puts the
@@ -87,7 +86,7 @@ Find its address:
   virtual IP; the hosting machine must be running;
 - loopback only (`127.0.0.1`) works for trying it out on one machine.
 
-In the panel on **both** machines:
+In **Plugins → Profile sync → details** (plugin settings) on **both** machines:
 
 1. Service URL: `http://<ip>:8787`
 2. Sync key: press **Generate** on the first machine; it is saved immediately
@@ -151,7 +150,7 @@ The badge tells you what to do:
 | Never synced | remote exists, this machine has no record | preview, then apply |
 | Empty | nothing on either side | push |
 
-Before switching machines: open the panel and **Preview remote**. After changing
+Before switching machines: open the sidebar **Profile sync** page and **Preview remote**. After changing
 plugins or provider settings: **Push this machine**.
 
 The agent can do the same: ask it to "push my config" or "pull the config from
@@ -161,7 +160,7 @@ home" — it calls `profile_sync` with `action: push` / `apply`.
 
 ## Conflicts
 
-When both sides changed, the panel lists each file with its state:
+When both sides changed, the sidebar page lists each file with its state:
 
 1. **Both changed** is the conflict.
 2. **Diff** opens a unified diff, direction **local → remote** (what applying

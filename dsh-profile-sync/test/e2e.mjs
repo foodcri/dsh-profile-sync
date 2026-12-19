@@ -1157,7 +1157,12 @@ try {
   const wrongPass = await callRoute(routes, 'vault-import', { content: vaultData.content, passphrase: 'wrong-passphrase' })
   check('保险箱错误口令被拒绝', wrongPass.payload.ok === false && wrongPass.payload.error.code === 'vault-invalid')
   const tamperedVault = JSON.parse(vaultData.content)
-  tamperedVault.tag = tamperedVault.tag.slice(0, -1) + (tamperedVault.tag.endsWith('A') ? 'B' : 'A')
+  // Flip an actual tag byte, then re-encode. Editing the final base64url
+  // character is not enough: its low bits are padding, so 'A' <-> 'B' can
+  // decode to the very same 16-byte GCM tag and make this check flaky.
+  const tamperedTag = Buffer.from(tamperedVault.tag, 'base64url')
+  tamperedTag[0] ^= 0x01
+  tamperedVault.tag = tamperedTag.toString('base64url')
   const tampered = await callRoute(routes, 'vault-import', { content: JSON.stringify(tamperedVault), passphrase: 'correct-horse-battery' })
   check('保险箱密文被篡改被拒绝', tampered.payload.ok === false && tampered.payload.error.code === 'vault-invalid')
 
